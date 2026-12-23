@@ -16,6 +16,7 @@ In Claude Code:
 /plugin install stn-go@santana-sdd-kit       # the pack of each stack the project uses
 /plugin install stn-python@santana-sdd-kit
 /plugin install stn-jvm@santana-sdd-kit
+/plugin install stn-ts@santana-sdd-kit
 ```
 
 The skills are then available as `/stn:<skill>`, for example `/stn:discuss`. A language pack installs `stn` with it, and its skills are not invoked by hand: the workflow calls them.
@@ -88,7 +89,7 @@ master  ─▶ /stn:hotfix   ─▶ hotfix/<slug>                       ─▶ p
 | `stn-go` | Go 1.26+, net/http, Gin, Fiber | available |
 | `stn-python` | Python 3, pipenv, FastAPI, Flask, Django, Gunicorn | available |
 | `stn-jvm` | Java 25, Kotlin 2, Gradle, Maven, Spring Boot, Quarkus, Ktor | available |
-| `stn-ts` | TypeScript, Node.js, Express, NestJS, Svelte, React, Vue | planned |
+| `stn-ts` | TypeScript 6 and 7, Node.js, npm, pnpm, Yarn, Bun, Express, NestJS, React, Vue, Svelte | available |
 
 A project's own skills take precedence over the packs: see [language adapters](plugins/stn/references/adapters.md).
 
@@ -107,7 +108,7 @@ A project's own skills take precedence over the packs: see [language adapters](p
 2. **Ideation**: `discuss`, `research`, `revisit`. *(done)*
 3. **Refinement and planning**: `specify`, `classify`, `open`, `plan`. *(done)*
 4. **Execution and quality**: `implement`, `test`, `build`, `review`. *(done)*
-5. **Language packs**: `stn-go`, `stn-python`, `stn-jvm`, `stn-ts`. *(current)*
+5. **Language packs**: `stn-go`, `stn-python`, `stn-jvm`, `stn-ts`. *(done)*
 6. **Delivery**: `close`, `fix`, `hotfix`, `release`, `changelog`.
 7. **Orchestration**: `craft`, `status`.
 8. **Knowledge and rules**: `scan`, `explain`, `document`, `new-rule`, `init`.
