@@ -14,7 +14,7 @@ Follow `${CLAUDE_PLUGIN_ROOT}/references/principles.md`. The gates and the cover
 
 1. Find the feature with `${CLAUDE_PLUGIN_ROOT}/references/feature-lookup.md`, and check out its branch.
 2. The layer: the one given, or else the current layer (`layers-and-gates.md`). If tasks of that layer are not all completed, say that the results are provisional.
-3. The base of the branch (`${CLAUDE_PLUGIN_ROOT}/references/git-flow.md`) and the changed files: `git diff --name-only --diff-filter=d origin/<base>...HEAD`.
+3. The base of the branch, which `stn-feature base` prints (`${CLAUDE_PLUGIN_ROOT}/references/git-flow.md`), and the changed files: `git diff --name-only --diff-filter=d origin/<base>...HEAD`.
 4. The components those files belong to (the `Stack` section of `PATTERNS.md`), and the `Coverage exclusions` of `PATTERNS.md`.
 
 ## 2. Run the tests

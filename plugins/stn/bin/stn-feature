@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""List the features of a project and give the next feature number.
+"""List the features of a project, give the next feature number and the base of a branch.
 
 usage:
-  stn-feature list       one line per feature document: stage, name, title, path
-  stn-feature next-id    the next feature number, three digits
+  stn-feature list             one line per feature document: stage, name, title, path
+  stn-feature next-id          the next feature number, three digits
+  stn-feature base [BRANCH]    the base of a branch, the current one by default: develop or master
 
 Run it anywhere inside the project. The layout is in references/project-layout.md.
 """
@@ -15,6 +16,8 @@ import subprocess
 import sys
 
 NUMBERED = re.compile(r"([0-9]{3})-[a-z0-9]+(?:-[a-z0-9]+)*")
+# The branch each kind of branch merges into, as references/git-flow.md says.
+BASES = (("feature/", "develop"), ("fix/", "develop"), ("release/", "master"), ("hotfix/", "master"))
 FEATURE_BRANCH = re.compile(r"(?:^|/)feature/([0-9]{3})-")
 
 
@@ -148,14 +151,35 @@ def cmd_next_id(root):
     return 0
 
 
+def cmd_base(root, branch):
+    if not branch:
+        branch = (git(root, "branch", "--show-current") or "").strip()
+        if not branch:
+            print("stn-feature: no branch is checked out: give the branch name", file=sys.stderr)
+            return 1
+    for prefix, base in BASES:
+        if branch.startswith(prefix):
+            print(base)
+            return 0
+    kinds = ", ".join(prefix + "*" for prefix, _ in BASES)
+    print(f"stn-feature: {branch} is not a git flow branch ({kinds}): ask which branch it merges into", file=sys.stderr)
+    return 1
+
+
 def main():
     parser = argparse.ArgumentParser(prog="stn-feature", description="List the features of a project.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="one line per feature document: stage, name, title, path")
     commands.add_parser("next-id", help="the next feature number, three digits")
+    base = commands.add_parser("base", help="the base of a branch, the current one by default: develop or master")
+    base.add_argument("branch", nargs="?", help="a local branch name, such as feature/004-search")
     args = parser.parse_args()
     root = project_root()
-    sys.exit(cmd_list(root) if args.command == "list" else cmd_next_id(root))
+    if args.command == "list":
+        sys.exit(cmd_list(root))
+    if args.command == "next-id":
+        sys.exit(cmd_next_id(root))
+    sys.exit(cmd_base(root, args.branch))
 
 
 if __name__ == "__main__":

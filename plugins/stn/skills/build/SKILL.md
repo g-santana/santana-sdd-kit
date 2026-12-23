@@ -14,7 +14,7 @@ Follow `${CLAUDE_PLUGIN_ROOT}/references/principles.md`. The gates are in `${CLA
 
 1. Find the feature with `${CLAUDE_PLUGIN_ROOT}/references/feature-lookup.md`, and check out its branch.
 2. The layer: the one given, or else the current layer (`layers-and-gates.md`).
-3. The base of the branch (`${CLAUDE_PLUGIN_ROOT}/references/git-flow.md`), the changed files (`git diff --name-only --diff-filter=d origin/<base>...HEAD`), and the components they belong to (the `Stack` section of `PATTERNS.md`).
+3. The base of the branch, which `stn-feature base` prints (`${CLAUDE_PLUGIN_ROOT}/references/git-flow.md`), the changed files (`git diff --name-only --diff-filter=d origin/<base>...HEAD`), and the components they belong to (the `Stack` section of `PATTERNS.md`).
 4. The smoke checks: every endpoint the feature adds or changes, with its expected status and response, from the specs and from the `GATE:` checks of the tasks.
 5. For each component, invoke its `build` adapter with the Skill tool, passing the component path, the layer and its smoke checks: the checks below run as it says. `${CLAUDE_PLUGIN_ROOT}/references/adapters.md` says how to find the adapter: for a component of the `stn-go` pack without a local skill, it is `stn-go:build`.
 

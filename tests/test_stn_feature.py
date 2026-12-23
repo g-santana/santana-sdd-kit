@@ -114,6 +114,30 @@ class StnFeatureTest(unittest.TestCase):
         os.makedirs(empty)
         self.assertEqual(stn_feature(empty, "list")[:2], (0, "no features found\n"))
 
+    def test_base_follows_git_flow(self):
+        cases = {
+            "feature/004-search": "develop",
+            "fix/login-timeout": "develop",
+            "release/1.4.0": "master",
+            "hotfix/cart-total": "master",
+        }
+        for branch, base in cases.items():
+            with self.subTest(branch=branch):
+                self.assertEqual(stn_feature(self.work, "base", branch)[:2], (0, base + "\n"))
+
+    def test_base_of_the_current_branch(self):
+        git(self.work, "switch", "-q", "feature/006-zeta")
+        self.assertEqual(stn_feature(self.work, "base")[:2], (0, "develop\n"))
+
+    def test_base_of_a_branch_outside_git_flow(self):
+        code, out, err = stn_feature(self.work, "base")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("develop is not a git flow branch", err)
+        git(self.work, "switch", "-q", "--detach")
+        code, _, err = stn_feature(self.work, "base")
+        self.assertEqual(code, 1)
+        self.assertIn("no branch is checked out", err)
+
 
 if __name__ == "__main__":
     unittest.main()

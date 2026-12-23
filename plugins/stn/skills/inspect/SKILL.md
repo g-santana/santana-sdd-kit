@@ -20,7 +20,7 @@ Read everything below before you review: the specs and the project rules are cri
 
 1. Read the feature's documents in `features/wip/<id>/`: `functional-spec.md`, `technical-spec.md`, `tasks.json` and `progress.md`. The entry of the review task in `progress.md` lists the findings dismissed earlier, with their evidence: do not raise them again unless the evidence is wrong.
 2. Read the project rules (`PATTERNS.md`, `CLAUDE.md`, `.claude/rules/`): breaking one is a finding.
-3. Find the base of the branch (`${CLAUDE_PLUGIN_ROOT}/references/git-flow.md`), and read the change: `git diff --stat origin/<base>...HEAD`, then `git diff origin/<base>...HEAD`. Read each changed file in full, and the code around the change: what it calls, and what calls it.
+3. Find the base of the branch with `stn-feature base` (`${CLAUDE_PLUGIN_ROOT}/references/git-flow.md`), and read the change: `git diff --stat origin/<base>...HEAD`, then `git diff origin/<base>...HEAD`. Read each changed file in full, and the code around the change: what it calls, and what calls it.
 
 ## 2. Review
 
