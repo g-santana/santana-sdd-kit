@@ -13,9 +13,10 @@ In Claude Code:
 ```text
 /plugin marketplace add g-santana/santana-sdd-kit
 /plugin install stn@santana-sdd-kit
+/plugin install stn-go@santana-sdd-kit    # the pack of each stack the project uses
 ```
 
-The skills are then available as `/stn:<skill>`, for example `/stn:discuss`.
+The skills are then available as `/stn:<skill>`, for example `/stn:discuss`. A language pack installs `stn` with it, and its skills are not invoked by hand: the workflow calls them.
 
 To offer the kit to everyone who works on a project, commit this to the project's `.claude/settings.json`:
 
@@ -27,7 +28,8 @@ To offer the kit to everyone who works on a project, commit this to the project'
     }
   },
   "enabledPlugins": {
-    "stn@santana-sdd-kit": true
+    "stn@santana-sdd-kit": true,
+    "stn-go@santana-sdd-kit": true
   }
 }
 ```
@@ -81,7 +83,7 @@ master  ─▶ /stn:hotfix   ─▶ hotfix/<slug>                       ─▶ p
 
 | Pack | Stack | Status |
 |---|---|---|
-| `stn-go` | Go 1.26+, Gin, Fiber | planned |
+| `stn-go` | Go 1.26+, net/http, Gin, Fiber | available |
 | `stn-python` | Python 3, pipenv, FastAPI, Flask, Django, Gunicorn | planned |
 | `stn-jvm` | Java 25, Kotlin 2, Gradle, Spring, Quarkus, Ktor | planned |
 | `stn-ts` | TypeScript, Node.js, Express, NestJS, Svelte, React, Vue | planned |
@@ -102,8 +104,8 @@ A project's own skills take precedence over the packs: see [language adapters](p
 1. **Foundation**: marketplace, core manifest, conventions. *(done)*
 2. **Ideation**: `discuss`, `research`, `revisit`. *(done)*
 3. **Refinement and planning**: `specify`, `classify`, `open`, `plan`. *(done)*
-4. **Execution and quality**: `implement`, `test`, `build`, `review`. *(current)*
-5. **Language packs**: `stn-go`, `stn-python`, `stn-jvm`, `stn-ts`.
+4. **Execution and quality**: `implement`, `test`, `build`, `review`. *(done)*
+5. **Language packs**: `stn-go`, `stn-python`, `stn-jvm`, `stn-ts`. *(current)*
 6. **Delivery**: `close`, `fix`, `hotfix`, `release`, `changelog`.
 7. **Orchestration**: `craft`, `status`.
 8. **Knowledge and rules**: `scan`, `explain`, `document`, `new-rule`, `init`.
