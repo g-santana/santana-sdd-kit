@@ -35,3 +35,5 @@ A Claude Code plugin marketplace. Its deliverables are skills (Markdown), manife
 ## Git
 
 This repository follows the git flow the kit teaches (`plugins/stn/references/git-flow.md`): branches from `develop`, pull requests into `develop`, releases through `release/X.Y.Z` into `master`.
+
+Every commit is signed: the repository accepts only signed commits.
