@@ -109,7 +109,7 @@ class StnTestsTest(unittest.TestCase):
             <testsuites><testsuite name="pytest" tests="3">
               <testcase classname="tests.test_auth" name="test_rejects_unknown_key"/>
               <testcase classname="tests.test_auth" name="test_accepts_key">
-                <failure message="assert 401 == 200">def test_accepts_key():
+                <failure message="AssertionError: wrong status&#10;assert 401 == 200">def test_accepts_key():
             &gt;       assert response.status_code == 200</failure>
               </testcase>
               <testcase classname="tests.test_auth" name="test_later"><skipped message="todo"/></testcase>
@@ -126,7 +126,7 @@ class StnTestsTest(unittest.TestCase):
             [pytest, os.path.join(self.folder, "gradle")],
             1,
             "tests: 5 run: 2 passed, 2 failed, 1 skipped",
-            "failed: tests.test_auth.test_accepts_key\n    assert 401 == 200",
+            "failed: tests.test_auth.test_accepts_key\n    AssertionError: wrong status\n    assert 401 == 200\n",
             "failed: com.example.AuthTest.crashes()\n    NullPointerException",
         )
 
