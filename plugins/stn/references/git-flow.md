@@ -1,0 +1,66 @@
+# Git flow
+
+## Branches
+
+| Branch | Created from | Merged into | Created by |
+|---|---|---|---|
+| `master` | | | production: every commit on it is a released version |
+| `develop` | `master` | | integration: finished features and fixes |
+| `feature/<id>` | `develop` | `develop` | stn:open |
+| `fix/<slug>` | `develop` | `develop` | stn:fix |
+| `release/X.Y.Z` | `develop` | `master`, then back into `develop` | stn:release |
+| `hotfix/<slug>` | `master` | `master`, then back into `develop`, or into the open `release/*` branch if there is one | stn:hotfix |
+
+- Nothing is committed directly to `master` or `develop`: every change reaches them through a pull request.
+- What is merged into `develop` reaches `master` only through a release branch. Only hotfixes go to `master` without one.
+
+## Branch names
+
+- English, lowercase ASCII, kebab-case after the prefix.
+- At most 40 characters, prefix included. Shorten by dropping filler words, never by cutting a word in half.
+- Before creating a branch, run `git fetch origin`, start from `origin/<base>`, and check that the name is free locally and on the remote.
+- A reopened feature gets a new branch named after its id, `feature/<id>`. If that name is taken, add a short suffix that describes the change: `feature/007-session-refresh-ttl`.
+
+## Commits
+
+Commit the way a senior engineer does:
+
+- **Cohesive, working units.** A commit is one small, self-contained change that makes sense on its own and leaves the code working: it builds and its tests pass. Unrelated changes go in separate commits.
+- **Driven by the code, not by the workflow.** Commits do not follow the SDD steps or the tasks: there is no commit per task and no commit per step. A task may take several commits; one commit may serve two tasks when the change is a single unit.
+- **Frequent, with judgment.** Commit as soon as a coherent unit works. No big-bang commit with the whole feature, and no noise commits such as "wip" or "fix typo": fold a small correction into the unpushed commit it belongs to (`git commit --amend` for the last one).
+- **Pushed regularly.** Push the branch after meaningful progress, so the work is backed up and CI can run.
+- **Useful in git.** Each commit can be reverted, cherry-picked or bisected on its own.
+
+Messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), in English and in the imperative mood:
+
+```text
+<type>(<scope>): <summary, at most 72 characters>
+
+<body: why the change was made, when that is not obvious>
+
+<footers: BREAKING CHANGE: ..., Refs: ...>
+```
+
+- `type`: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`, `style` or `revert`.
+- A breaking change has `!` after the type or scope and a `BREAKING CHANGE:` footer.
+- Feature documentation (`features/wip/<id>/`) goes in the commit of the code it describes, or in a `docs(<id>): ...` commit at a natural checkpoint.
+- Stage files by name and read the staged diff before committing. Never commit secrets, credentials, `docs/raw/` or `.stn/`.
+- Never rewrite history that was already pushed.
+
+## Pull requests
+
+| Branch | Pull requests into | After the merge |
+|---|---|---|
+| `feature/*`, `fix/*` | `develop` | |
+| `release/X.Y.Z` | `master`, plus a back-merge into `develop` | tag `vX.Y.Z` on `master` |
+| `hotfix/*` | `master`, plus a back-merge into `develop` (or into the open `release/*` branch) | tag the new patch version on `master` |
+
+- Title in Conventional Commits style. Body: summary, link to the feature README, test and coverage results, review results and risks.
+- Use the host's CLI when it is available (`gh` for GitHub, `glab` for GitLab). Otherwise print the title, the body and the compare URL so the user can open the pull request.
+- `stn` never merges a pull request: merging is a human decision.
+
+## Versions and tags
+
+- [Semantic Versioning](https://semver.org/spec/v2.0.0.html): `MAJOR.MINOR.PATCH`.
+- The next version follows from the commits since the last tag: a breaking change bumps MAJOR (MINOR while the version is `0.y.z`), a `feat` bumps MINOR, and anything else bumps PATCH. The user can override it.
+- Tags are annotated, named `vX.Y.Z`, and placed on `master`.

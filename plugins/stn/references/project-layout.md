@@ -1,0 +1,73 @@
+# Project layout
+
+The files and folders `stn` skills read and write in a project. Paths are relative to the project root: the top level of the git repository.
+
+```text
+<project root>/
+├── PATTERNS.md                    project rules, patterns and stack profile
+├── CHANGELOG.md                   release notes
+├── docs/
+│   ├── raw/                       local only, not versioned
+│   │   ├── <slug>.md              outcome of a discussion
+│   │   └── research/<topic>.md    research notes and their sources
+│   └── refined/
+│       └── <slug>/                work items of one feature
+│           ├── 01-<item>.md
+│           └── 02-<item>.md
+├── features/
+│   ├── wip/
+│   │   └── NNN-<slug>/            feature in progress
+│   ├── NNN-<slug>/                finished feature
+│   └── <slug>/                    existing feature, documented after the fact
+└── .stn/                          local only, not versioned
+    └── state/
+        └── <feature-id>.md        stn:craft workflow state
+```
+
+## What is versioned
+
+| Path | Versioned | Written by |
+|---|---|---|
+| `PATTERNS.md` | yes | stn:init, stn:new-rule |
+| `CHANGELOG.md` | yes | stn:changelog |
+| `docs/raw/` | **no** | stn:discuss, stn:research |
+| `docs/refined/` | yes | stn:specify |
+| `features/` | yes | stn:open, stn:plan, stn:implement, stn:test, stn:build, stn:review, stn:close, stn:document |
+| `.stn/` | **no** | stn:craft |
+
+Before writing to a local-only path, check that the project's `.gitignore` has these lines, and add them if they are missing:
+
+```gitignore
+# stn: local only
+docs/raw/
+.stn/
+```
+
+## Names
+
+- **Slug**: the short name of a feature, fix or topic. English, lowercase ASCII letters and digits separated by single hyphens (kebab-case), derived from the title and translated when the title is in Portuguese. Keep it short enough for its branch name to fit in 40 characters (`git-flow.md`): at most 28 characters for a feature slug. Example: `session-refresh`.
+- **Feature id**: `NNN-<slug>`, where `NNN` is a 3-digit sequence number. Example: `007-session-refresh`.
+  - The next number is one more than the highest number in use, looking at `features/` and `features/wip/` in the working tree and on `origin/develop`, and at the local and remote `feature/NNN-*` branches. The first feature is `001`.
+  - A number is never reused. A feature keeps its id for life, including when it is reopened.
+- **Documented feature**: `features/<slug>/`, with no number. It keeps that name if it is reopened later.
+- **Raw document and refined folder**: `docs/raw/<slug>.md` and `docs/refined/<slug>/` share the same slug.
+
+## Feature lifecycle
+
+```text
+new feature        stn:open    creates   features/wip/NNN-<slug>/
+existing feature   stn:open    moves     features/<id>/       → features/wip/<id>/
+finished feature   stn:close   moves     features/wip/<id>/   → features/<id>/
+```
+
+Move a feature folder with `git mv` when it is tracked, so its history follows it.
+
+## Feature folder
+
+| File | Content | Written by |
+|---|---|---|
+| `functional-spec.md` | problem, goal, scope in and out, success metrics, user stories, acceptance criteria, business rules, edge cases, dependencies on external conditions, risks, intended user experience | stn:plan |
+| `technical-spec.md` | executive summary, architecture overview, affected infrastructure (new or existing), design decisions, data model changes, component changes, tests, security and performance impact, metrics added, changed or removed | stn:plan |
+| `tasks.json` | task breakdown (`tasks-json.md`) | stn:plan; kept current by the execution steps |
+| `progress.md` | tasks done and remaining; for each task, the files changed, the gate evidence and what was learned | stn:plan; every execution step |
+| `README.md` | what was implemented, before and after, affected files, affected metrics, key design decisions, current test coverage | stn:plan; stn:implement, stn:test, stn:close |
