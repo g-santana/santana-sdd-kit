@@ -13,6 +13,13 @@
       "description": "Core SDD workflow: discuss, specify, plan, implement, test, build, review and close features, with git flow, quality gates and resumable state. Language-agnostic: stack-specific work goes to language packs and project-local skills.",
       "category": "development",
       "tags": ["sdd", "spec-driven-development", "workflow", "git-flow", "testing", "code-review"]
+    },
+    {
+      "name": "stn-go",
+      "source": "./plugins/stn-go",
+      "description": "Go language pack for stn: conventions, tests with race detection and coverage, build and lint checks, local smoke tests, and code, performance and security review for Go 1.26+ services on net/http, Gin or Fiber.",
+      "category": "development",
+      "tags": ["sdd", "go", "golang", "gin", "fiber"]
     }
   ]
 }

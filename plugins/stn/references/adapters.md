@@ -65,6 +65,10 @@ Invoke it with the Skill tool, passing the component path and what the capabilit
 
 The numbers come from the `stn` plugin's own helpers, so that every stack reports them the same way: `stn-tests` counts the tests run, passed, failed and skipped from the runner's report, and `stn-coverage` measures the whole component and the changed files from the coverage tool's report, with the exclusions applied.
 
+## Tools
+
+An adapter runs the tools the project declares, at the versions it pins, through the project's own runner: Go `tool` directives, the project's virtual environment, the Gradle or Maven wrapper, the project's `node_modules`. A tool the project does not declare is used only when it is already installed on the machine. Never install a tool or add a dependency without the user's approval: report the check as not run, with the command that would add it.
+
 ## Language packs
 
 | Pack | Stack |
@@ -74,4 +78,4 @@ The numbers come from the `stn` plugin's own helpers, so that every stack report
 | `stn-jvm` | Java 25, Kotlin 2, Gradle, Spring, Quarkus, Ktor |
 | `stn-ts` | TypeScript, Node.js, Express, NestJS, Svelte, React, Vue |
 
-A pack provides one skill per capability, named after it (`skills/test/SKILL.md` becomes `stn-go:test`), with `user-invocable: false`: the core invokes these skills, users do not. Framework details live in files next to each skill and are read only when the component uses that framework. Every pack declares `stn` as a dependency.
+A pack provides one skill per capability, named after it (`skills/test/SKILL.md` becomes `stn-go:test`), with `user-invocable: false`: the core invokes these skills, users do not. Framework details live in the pack's `references/` folder, one file per framework with a section for each capability that needs them, read only when the component uses that framework. Every pack declares `stn` as a dependency.
