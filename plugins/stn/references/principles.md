@@ -43,4 +43,5 @@ docs/raw/<slug>.md               idea, decisions, open questions
 
 - Never print, log, commit or send secrets.
 - Stay inside the project, except where a skill says otherwise (global rules, web research).
+- Start a background process, such as the application for a smoke test, in the same shell command that uses it and stops it, with `trap 'kill $pid' EXIT` right after it starts: a sandboxed shell may not be allowed to signal it from a later command. Stop only the processes you started, by their id, never with `pkill` or `killall`.
 - Never merge a pull request, push directly to `master` or `develop`, rewrite pushed history or delete a branch unless the user explicitly asks for it.

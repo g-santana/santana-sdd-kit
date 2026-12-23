@@ -9,7 +9,7 @@ user-invocable: false
 
 Inputs: $ARGUMENTS. They are the component path (the repository root when empty), the layer, and the endpoints to smoke-test with the status and response each one should give.
 
-Run the commands from the component directory. Keep binaries and logs in a temporary directory outside the repository: `mktemp -d "${TMPDIR:-/tmp}/stn.XXXXXX"`, since a bare `mktemp -d` ignores `TMPDIR` on macOS. Shell variables do not survive between commands: note the directory, the port and the process id, and use them literally.
+Run the commands from the component directory. Keep binaries and logs in a temporary directory outside the repository: `mktemp -d "${TMPDIR:-/tmp}/stn.XXXXXX"`, since a bare `mktemp -d` ignores `TMPDIR` on macOS. Shell variables do not survive between commands: note the directory and the port, and use them literally.
 
 ## 1. Checks
 
@@ -37,7 +37,7 @@ Run the commands from the component directory. Keep binaries and logs in a tempo
    - Point the services it needs to local emulators.
    - Generate its secrets with `openssl rand -hex 32`.
    - When the address is not configurable, use the one it has and say so in the result.
-4. Start it in the background with its output in the temporary directory, and note its process id: `<tmp>/app > <tmp>/app.log 2>&1 & echo $!`.
+4. Start it in the background with its output in the temporary directory, in the same shell command as the smoke tests and the stop below: `<tmp>/app > <tmp>/app.log 2>&1 & pid=$!; trap 'kill $pid 2>/dev/null' EXIT`. The trap stops it even when a step fails, and a sandboxed shell may not be allowed to signal a process that an earlier command started. Never use `pkill` or `killall`.
 5. Wait up to 30 seconds until it is ready, by its health endpoint or its port: `for i in $(seq 60); do curl -fsS http://127.0.0.1:<port>/health > /dev/null && break; sleep 0.5; done`. When it does not start, read `app.log`.
 
 ## 3. Smoke test
@@ -48,7 +48,7 @@ Then read `app.log`. It must contain none of the secrets you generated (`grep -F
 
 ## 4. Stop
 
-Stop the process by its id (`kill <pid>`), check that the port is free again, and remove the temporary directory. Stop only the processes you started.
+End the command by stopping the process by its id (`kill $pid; wait $pid`) and checking that the port is free again. Then remove the temporary directory. Stop only the processes you started.
 
 ## Result
 
