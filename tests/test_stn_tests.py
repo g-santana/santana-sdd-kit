@@ -42,8 +42,8 @@ class StnTestsTest(unittest.TestCase):
             handle.write(textwrap.dedent(text))
         return path
 
-    def expect(self, args, code, *needles):
-        result = subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True)
+    def expect(self, args, code, *needles, cwd=None):
+        result = subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True, cwd=cwd)
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, code, output)
         for needle in needles:
@@ -130,6 +130,63 @@ class StnTestsTest(unittest.TestCase):
             "failed: com.example.AuthTest.crashes()\n    NullPointerException",
         )
 
+    def test_jest_json_counts_tests_and_lists_files_that_failed_outside_them(self):
+        root = os.path.realpath(self.folder)
+
+        def case(titles, status, *messages):
+            return {"ancestorTitles": titles[:-1], "title": titles[-1], "status": status, "failureMessages": list(messages)}
+
+        report = {
+            "numTotalTests": 5,
+            "testResults": [
+                {
+                    "name": os.path.join(root, "test", "math.test.ts"),
+                    "status": "failed",
+                    "message": "  ● math › fails\n\n    expect(received).toBe(expected)",
+                    "assertionResults": [
+                        case(["math", "adds"], "passed"),
+                        case(["math", "fails"], "failed", "\x1b[31mError: expect(received).toBe(expected)\x1b[39m\n\n"
+                             "Expected: 3\nReceived: 2\n    at Object.<anonymous> (test/math.test.ts:3:40)"),
+                        case(["math", "later", "skipped"], "pending"),
+                        case(["someday"], "todo"),
+                    ],
+                },
+                {
+                    "name": os.path.join(root, "test", "broken.test.ts"),
+                    "status": "failed",
+                    "message": "  ● Test suite failed to run\n\n    SyntaxError: Unexpected token (2:21)",
+                    "assertionResults": [],
+                },
+                {"name": "/elsewhere/other.test.ts", "status": "failed", "assertionResults": [case(["works"], "failed", "boom")]},
+            ],
+        }
+        self.expect(
+            [self.write("jest.json", json.dumps(report))],
+            1,
+            "tests: 5 run: 1 passed, 2 failed, 2 skipped",
+            "failed: test/math.test.ts > math > fails\n    Error: expect(received).toBe(expected)\n    Expected: 3\n",
+            "failed: /elsewhere/other.test.ts > works\n    boom\n",
+            "test file failed: test/broken.test.ts (failed outside its tests)\n"
+            "    ● Test suite failed to run\n      SyntaxError: Unexpected token (2:21)\n",
+            cwd=root,
+        )
+
+    def test_a_vitest_json_report_of_a_clean_run_passes(self):
+        report = {
+            "testResults": [
+                {
+                    "name": "test/store.test.ts",
+                    "status": "passed",
+                    "message": "",
+                    "assertionResults": [
+                        {"ancestorTitles": ["TodoStore"], "title": "lists", "status": "passed", "failureMessages": []},
+                        {"ancestorTitles": ["TodoStore"], "title": "later", "status": "skipped", "failureMessages": []},
+                    ],
+                }
+            ]
+        }
+        self.expect([self.write("vitest.json", json.dumps(report))], 0, "tests: 2 run: 1 passed, 0 failed, 1 skipped")
+
     def test_a_clean_run_passes(self):
         report = self.write("test.json", events(("run", "TestOK", None), ("pass", "TestOK", None), ("pass", None, None)))
         self.expect([report], 0, "tests: 1 run: 1 passed, 0 failed, 0 skipped")
@@ -137,6 +194,7 @@ class StnTestsTest(unittest.TestCase):
     def test_no_test_and_unreadable_reports(self):
         self.expect([self.write("none.json", events(("skip", None, "?   pkg [no test files]\n")))], 1, "no test ran")
         self.expect([self.write("x.txt", "hello\n")], 2, "not go test -json output")
+        self.expect([self.write("other.json", '{"results": []}\n')], 2, "a Jest or Vitest JSON report")
         self.expect([self.write("bad.xml", "<html/>")], 2, "not a JUnit XML report")
         self.expect([os.path.join(self.folder, "absent.json")], 2, "cannot read")
         os.makedirs(os.path.join(self.folder, "empty"))

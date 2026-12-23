@@ -6,25 +6,30 @@ usage:
 
 REPORT is the output of `go test -json`, a JUnit XML file (pytest --junitxml,
 Gradle, Maven Surefire, Vitest and Jest junit reporters, node --test with the
-junit reporter), or a directory with JUnit XML files, such as build/test-results.
+junit reporter), a directory with JUnit XML files, such as build/test-results,
+or the JSON report of Jest (--json --outputFile) or of Vitest's json reporter.
 Several reports add up.
 
   --lines N  the first output lines to show for each failure (default: 15)
 
 Go subtests count as tests, and a test with subtests counts as its subtests. A
-data race the race detector reports is listed with the test it was found in.
+data race the race detector reports is listed with the test it was found in. A
+Go package, or a Jest or Vitest test file, that fails outside its tests, as one
+that does not build, is listed as failed.
 
-Exit status: 0 when every test passed, 1 when a test or a package failed or no
-test ran, 2 when a report cannot be read.
+Exit status: 0 when every test passed, 1 when a test, a package or a test file
+failed or no test ran, 2 when a report cannot be read.
 """
 
 import argparse
 import json
 import os
+import re
 import sys
 import xml.etree.ElementTree as ElementTree
 
 GO_NOISE = ("=== RUN", "=== PAUSE", "=== CONT", "=== NAME", "--- PASS", "--- FAIL", "--- SKIP")
+COLOR = re.compile(r"\x1b\[[0-9;]*m")
 
 
 class ReportError(Exception):
@@ -36,7 +41,7 @@ class Results:
         self.passed = 0
         self.skipped = 0
         self.failures = []  # (name, output lines)
-        self.broken = []  # (package, reason, output lines)
+        self.broken = []  # (kind, name, reason, output lines): a package or a test file
         self.races = []  # test names
 
 
@@ -97,9 +102,10 @@ def read_go(lines, results, limit):
             results.failures.append((label, reason + head(text, limit)))
     for package, build in sorted(package_failed.items()):
         if build:
-            results.broken.append((package, "build failed", head(build_output.get(build, []), limit)))
+            results.broken.append(("package", package, "build failed", head(build_output.get(build, []), limit)))
         elif not any(key[0] == package for key in failed):
-            results.broken.append((package, "failed outside any test", head(package_output.get(package, []), limit)))
+            output = head(package_output.get(package, []), limit)
+            results.broken.append(("package", package, "failed outside any test", output))
     return True
 
 
@@ -124,6 +130,43 @@ def read_junit(path, results, limit):
             results.passed += 1
 
 
+def display_path(path):
+    """A path relative to the current directory when it is inside it."""
+    if os.path.isabs(path):
+        relative = os.path.relpath(path)
+        if relative != os.pardir and not relative.startswith(os.pardir + os.sep):
+            return relative
+    return path
+
+
+def read_jest(text, results, limit):
+    """Jest's --json report, or the report of Vitest's json reporter, which has the same shape."""
+    try:
+        report = json.loads(text)
+    except ValueError:
+        return False
+    if not isinstance(report, dict) or not isinstance(report.get("testResults"), list):
+        return False
+    for suite in report["testResults"]:
+        file = display_path(suite.get("name") or "")
+        failed = False
+        for case in suite.get("assertionResults") or []:
+            status = case.get("status")
+            titles = [title for title in (*(case.get("ancestorTitles") or []), case.get("title")) if title]
+            if status == "passed":
+                results.passed += 1
+            elif status == "failed":
+                failed = True
+                detail = COLOR.sub("", "\n".join(case.get("failureMessages") or [])).splitlines()
+                results.failures.append((" > ".join([file, *titles]), head(detail, limit)))
+            else:  # pending, skipped, todo, disabled
+                results.skipped += 1
+        if suite.get("status") == "failed" and not failed:
+            message = COLOR.sub("", suite.get("message") or "").splitlines()
+            results.broken.append(("test file", file, "failed outside its tests", head(message, limit)))
+    return True
+
+
 def read_report(path, results, limit):
     if os.path.isdir(path):
         files = sorted(
@@ -144,8 +187,8 @@ def read_report(path, results, limit):
         raise ReportError(f"cannot read {path}: {error.strerror}")
     if text.lstrip().startswith("<"):
         read_junit(path, results, limit)
-    elif not read_go(text.splitlines(), results, limit):
-        raise ReportError(f"{path}: not go test -json output or a JUnit XML report")
+    elif not (read_jest(text, results, limit) or read_go(text.splitlines(), results, limit)):
+        raise ReportError(f"{path}: not go test -json output, a JUnit XML report, or a Jest or Vitest JSON report")
 
 
 def main():
@@ -168,8 +211,8 @@ def main():
         print(f"failed: {name}")
         for line in lines:
             print(f"    {line}")
-    for package, reason, lines in results.broken:
-        print(f"package failed: {package} ({reason})")
+    for kind, name, reason, lines in results.broken:
+        print(f"{kind} failed: {name} ({reason})")
         for line in lines:
             print(f"    {line}")
     if total == 0:
