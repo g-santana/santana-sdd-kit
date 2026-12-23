@@ -6,7 +6,7 @@
 
 | Capability | Used by | The adapter provides |
 |---|---|---|
-| `implement` | stn:implement | the idioms and conventions of the stack: project structure, error handling, structured logging, configuration, concurrency, framework usage, and how to write its tests |
+| `implement` | stn:plan, stn:implement | the idioms and conventions of the stack: project structure, error handling, structured logging, configuration, concurrency, framework usage, and how to write its tests |
 | `test` | stn:test | the commands for unit, integration and end-to-end tests, for concurrency and race checks, and for the coverage of the whole project and of the changed files, honoring the declared exclusions |
 | `build` | stn:build | the commands to build, lint and statically analyze, and how to start the application locally and smoke-test it |
 | `review` | stn:review | stack-specific checklists for the code, performance and security reviews, and the dependency audit commands |
