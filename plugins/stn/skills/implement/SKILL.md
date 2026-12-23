@@ -28,7 +28,7 @@ Take the ready tasks one at a time, in the order `stn-tasks next` lists them, an
 4. Run `stn-tasks status features/wip/<id>/tasks.json <task> completed`.
 5. In `progress.md`, check the task off, update the count, and add its log entry: the files changed, each gate with its command and result, and what was learned.
 
-Commit as you go, following the commit rules of `git-flow.md`: commits follow units of code, not tasks, and the feature documents go in the commit of the code they describe. Push the branch after meaningful progress, setting its upstream on the first push. Without a remote, say so and go on.
+Commit as you go, following the commit rules of `git-flow.md`. Each time a unit of code works, that is, it builds and its tests pass, commit it before you move on, together with the feature documents that describe it. A unit is something like a parser with its tests, a middleware with its tests, or the wiring that puts them to use. Units are not tasks: a task can take several commits, and two tasks can share one. A feature made of several units never lands in a single commit. Push the branch after meaningful progress, setting its upstream on the first push. Without a remote, say so and go on.
 
 ## 3. When the plan does not fit
 
