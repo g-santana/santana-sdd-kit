@@ -8,7 +8,7 @@ All the code and tests that run on the developer's machine.
 
 Gates:
 
-- **Build**: the project builds, with no lint or static analysis errors.
+- **Build**: the project builds, with no lint or static analysis errors. The checks are the ones the project configures (its build files, linter configuration, `PATTERNS.md` or CI pipeline), or else the `build` adapter's. A configured check that cannot run, such as a missing tool or one too old for the project, fails the gate; any other is reported as not run.
 - **Tests**: every unit, integration and end-to-end test passes, concurrency tests included (with the race detector, or the stack's equivalent).
 - **Coverage**: at least 90% on the changed files and at least 90% on the whole project (see Coverage below).
 - **Smoke**: the application starts locally, and every endpoint the feature adds or changes answers `curl` on `localhost` as specified: status code and response contract. Code without HTTP endpoints (a CLI, a worker, a library) gets the equivalent local check.
