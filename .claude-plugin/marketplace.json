@@ -20,6 +20,13 @@
       "description": "Go language pack for stn: conventions, tests with race detection and coverage, build and lint checks, local smoke tests, and code, performance and security review for Go 1.26+ services on net/http, Gin or Fiber.",
       "category": "development",
       "tags": ["sdd", "go", "golang", "gin", "fiber"]
+    },
+    {
+      "name": "stn-python",
+      "source": "./plugins/stn-python",
+      "description": "Python language pack for stn: conventions, pytest runs with coverage and concurrency stress, lock, lint and type checks, local smoke tests, and code, performance and security review for Python 3 services with pipenv, FastAPI, Flask, Django or Gunicorn.",
+      "category": "development",
+      "tags": ["sdd", "python", "pipenv", "fastapi", "flask", "django"]
     }
   ]
 }
