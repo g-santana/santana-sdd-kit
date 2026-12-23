@@ -16,6 +16,8 @@ The same feature can be at several stages at once, for example discussed, refine
 
 ## Steps
 
+Start with `stn-feature list`: it prints every feature document of the project with its stage, name, title and path.
+
 1. **Exact match.** The reference is a path, a feature id (`007-session-refresh`), a number (`7` or `007`) or a slug (`session-refresh`) that exists at one of the paths above.
 2. **Name match.** The words of the reference appear in a slug or in a document title (its first `#` heading). Documents are in English: translate Portuguese words before comparing, and try synonyms.
 3. **Content match.** Search the key terms, in English and in the user's own words, in the feature documents: `README.md`, `functional-spec.md`, `technical-spec.md`, the refined items and the raw documents. Read the summaries of the strongest candidates.
