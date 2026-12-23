@@ -26,9 +26,9 @@ For each perspective, in order:
 2. Run `stn:inspect <id> <perspective>` with the Skill tool. It reviews the branch in a fresh, read-only context that does not see this conversation, and reports findings and warnings.
 3. Fix every finding, with the fix it proposes or a better one, and commit following the commit rules of `${CLAUDE_PLUGIN_ROOT}/references/git-flow.md`. When a fix needs the user's decision, such as a change of behavior or a trade-off, ask.
 4. A finding can be dismissed only with evidence that it is wrong: the code at a given line already handles it, or a project rule allows it. Write the dismissal in the task's entry in `progress.md`, with `path:line` and the reason: the next inspection reads it there. Never dismiss a finding to make the gate pass.
-5. After the fixes, run the gates again: stn:test and stn:build for layer 1, and for layer 2 when the feature has layer 2 tasks. Then run stn:inspect for the same perspective again. Repeat until it reports zero findings.
+5. After the fixes, run the gates again by invoking stn:test and then stn:build with the Skill tool, for layer 1 and, when the feature has layer 2 tasks, for layer 2. Running their commands yourself does not count: those skills run every check of the gate, the smoke tests included, and record a fresh gate entry in `progress.md`. Then run stn:inspect for the same perspective again. Repeat until it reports zero findings.
 6. Record the result. In `progress.md`, add the task's entry: the inspections run, the findings fixed with their commits, the dismissals with their reasons, and the warnings. In `README.md`, under "Review", add the perspective's result and its warnings, each with `path:line`, the problem and the suggested fix.
-7. Run `stn-tasks status features/wip/<id>/tasks.json <task> completed`.
+7. Run `stn-tasks status features/wip/<id>/tasks.json <task> completed`, but only when the latest test and build gate entries passed and are not stale, checked as in step 2 of Prepare.
 
 ## 3. Report
 
