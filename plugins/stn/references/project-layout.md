@@ -12,6 +12,7 @@ The files and folders `stn` skills read and write in a project. Paths are relati
 │   │   └── research/<topic>.md    research notes and their sources
 │   └── refined/
 │       └── <slug>/                work items of one feature
+│           ├── epic.md            the feature as a whole
 │           ├── 01-<item>.md
 │           └── 02-<item>.md
 ├── features/
@@ -51,6 +52,7 @@ docs/raw/
   - A number is never reused. A feature keeps its id for life, including when it is reopened.
 - **Documented feature**: `features/<slug>/`, with no number. It keeps that name if it is reopened later.
 - **Raw document and refined folder**: `docs/raw/<slug>.md` and `docs/refined/<slug>/` share the same slug.
+- **Refined items**: `NN-<item-slug>.md`, numbered from `01` in build order, next to the `epic.md` of their folder.
 
 ## Feature lifecycle
 
