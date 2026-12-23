@@ -13,6 +13,7 @@
 
 - Nothing is committed directly to `master` or `develop`: every change reaches them through a pull request.
 - What is merged into `develop` reaches `master` only through a release branch. Only hotfixes go to `master` without one.
+- The **base** of a branch is the branch its pull request goes into: `develop` for `feature/*` and `fix/*`, `master` for `release/*` and `hotfix/*`. Compare a branch with `origin/<base>` (`git diff origin/<base>...HEAD`), or with the local base when there is no remote.
 
 ## Branch names
 

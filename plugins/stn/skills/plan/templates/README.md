@@ -24,7 +24,13 @@
 
 ## Test coverage
 
-<Filled in by stn:test: tests total and new, coverage of the changed files and of the project.>
+<Filled in by stn:test.>
+
+| Component | Tests run | New tests | Failed | Skipped | Changed files | Whole component | Race check |
+|---|---|---|---|---|---|---|---|
+| <component> | <n> | <n> | <n> | <n> | <%> | <%> | <passed> |
+
+Exclusions: <each exclusion applied, with its reason, or none>. Measured on commit `<short sha>`.
 
 ## Sources
 
