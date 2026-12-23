@@ -9,10 +9,18 @@
 
 ## Log
 
-<One entry per task, added as it is completed:>
+<!--
+Append one entry per task as it is completed, and one per layer gate run by stn:test and stn:build:
 
 ### TASK-001: <title>
 
 - **Files changed**: <paths>
 - **Gates**: <each gate: the command run, and its result>
 - **Learned**: <surprises, decisions taken on the way, follow-ups>
+
+### Layer 1 gate: tests
+
+- **Commit**: <short sha>
+- **Checks**: <each check: the command run, and its result>
+- **Result**: <passed, or what failed>
+-->

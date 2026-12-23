@@ -38,6 +38,7 @@ Write `tasks.json` following `${CLAUDE_PLUGIN_ROOT}/references/tasks-json.md` an
 - **Layer 3**: the three review tasks, exactly as `tasks-json.md` describes them.
 - `description` says how, precisely enough for someone who has not read the specs; `files` lists every file to create or change, tests included.
 - `acceptance_criteria` are the task's own, checkable criteria, numbered from `AC-1` within each task, plus its `GATE:` checks. They are not the feature's acceptance criteria: the spec ids the task implements (`US-n`, `AC-n`, `BR-n`, `EC-n`, `DD-n`) go in `references`.
+- A task's `GATE:` checks prove its own work: it builds, its tests pass, and what it adds works, such as a benchmark or a `curl` on an endpoint it adds. Leave the layer gates to stn:test and stn:build, which apply their own policies: no task repeats the coverage thresholds, lint and static analysis, or the CI pipeline.
 - Every user story and every acceptance criterion is implemented by at least one task.
 
 Then run:
