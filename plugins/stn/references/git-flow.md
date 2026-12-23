@@ -19,6 +19,7 @@
 - English, lowercase ASCII, kebab-case after the prefix.
 - At most 40 characters, prefix included. Shorten by dropping filler words, never by cutting a word in half.
 - Before creating a branch, run `git fetch origin`, start from `origin/<base>`, and check that the name is free locally and on the remote.
+- Create it with `git switch --no-track -c <branch> origin/<base>`, so it does not track its base, and set its upstream on the first push (`git push -u origin <branch>`).
 - A reopened feature gets a new branch named after its id, `feature/<id>`. If that name is taken, add a short suffix that describes the change: `feature/007-session-refresh-ttl`.
 
 ## Commits

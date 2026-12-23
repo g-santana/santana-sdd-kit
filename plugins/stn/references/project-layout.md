@@ -72,4 +72,4 @@ Move a feature folder with `git mv` when it is tracked, so its history follows i
 | `technical-spec.md` | executive summary, architecture overview, affected infrastructure (new or existing), design decisions, data model changes, component changes, tests, security and performance impact, metrics added, changed or removed | stn:plan |
 | `tasks.json` | task breakdown (`tasks-json.md`) | stn:plan; kept current by the execution steps |
 | `progress.md` | tasks done and remaining; for each task, the files changed, the gate evidence and what was learned | stn:plan; every execution step |
-| `README.md` | what was implemented, before and after, affected files, affected metrics, key design decisions, current test coverage | stn:plan; stn:implement, stn:test, stn:close |
+| `README.md` | what was implemented, before and after, affected files, affected metrics, key design decisions, current test coverage | stn:open (a placeholder), stn:plan; stn:implement, stn:test, stn:close |
