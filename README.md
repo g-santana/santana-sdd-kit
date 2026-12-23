@@ -1,1 +1,122 @@
 # santana-sdd-kit
+
+A [Claude Code](https://code.claude.com) plugin marketplace for **Spec-Driven Development (SDD)**.
+
+The `stn` plugin is a language-agnostic workflow that takes an idea from discussion to a reviewed pull request: specs, a task breakdown, quality gates, git flow and resumable state. Whatever depends on the stack (how to write, test, build and review Go, Python, Java/Kotlin or TypeScript code) comes from language packs and from each project's own skills.
+
+> **Status: under construction.** The conventions are in place; the skills arrive in increments (see [Roadmap](#roadmap)).
+
+## Install
+
+In Claude Code:
+
+```text
+/plugin marketplace add g-santana/santana-sdd-kit
+/plugin install stn@santana-sdd-kit
+```
+
+The skills are then available as `/stn:<skill>`, for example `/stn:discuss`.
+
+To offer the kit to everyone who works on a project, commit this to the project's `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "santana-sdd-kit": {
+      "source": { "source": "github", "repo": "g-santana/santana-sdd-kit" }
+    }
+  },
+  "enabledPlugins": {
+    "stn@santana-sdd-kit": true
+  }
+}
+```
+
+## Workflow
+
+```text
+idea ─▶ /stn:discuss ─▶ docs/raw/<slug>.md ─▶ /stn:specify ─▶ docs/refined/<slug>/
+                                                                    │
+/stn:craft <refined feature or description> ◀───────────────────────┘
+  classify ─▶ open ─▶ plan ─▶ implement ─▶ test ─▶ build ─▶ review ─▶ close
+                                                                        │
+                                          feature/NNN-<slug> ─▶ pull request into develop
+
+develop ─▶ /stn:fix      ─▶ fix/<slug>                          ─▶ pull request into develop
+develop ─▶ /stn:release  ─▶ release/X.Y.Z  (+ /stn:changelog)   ─▶ pull request into master
+master  ─▶ /stn:hotfix   ─▶ hotfix/<slug>                       ─▶ pull request into master
+```
+
+`/stn:craft` runs the whole sequence without stopping, records the last step it completed, and picks up from there after any interruption. Implement, test and build run once per [layer](plugins/stn/references/layers-and-gates.md): local first, then remote when the feature needs infrastructure services; the review closes the quality layer.
+
+## Skills
+
+| Skill | Purpose | Status |
+|---|---|---|
+| `/stn:discuss <topic>` | Discuss an idea until you say it is done; save the outcome to `docs/raw/` | planned |
+| `/stn:research <question>` | Research a subject on the web, keeping the sources available on request | planned |
+| `/stn:revisit <feature>` | Load a documented feature's context to answer questions and make decisions | planned |
+| `/stn:specify <raw document>` | Break a feature into work items in `docs/refined/<slug>/` | planned |
+| `/stn:classify <feature>` | Decide whether a feature is new or existing, with a confidence score | planned |
+| `/stn:open <feature>` | Open a new feature, or reopen an existing one, in `features/wip/` | planned |
+| `/stn:plan <feature>` | Write the specs, `tasks.json`, `progress.md` and `README.md` | planned |
+| `/stn:implement <feature>` | Implement the planned tasks | planned |
+| `/stn:test <feature>` | Run the tests, enforce the coverage thresholds, test concurrency | planned |
+| `/stn:build <feature>` | Validate the build: local checks, then CI and infrastructure for the remote layer | planned |
+| `/stn:review <feature>` | Code, performance and security review | planned |
+| `/stn:close <feature>` | Archive the feature, push the branch and open the pull request | planned |
+| `/stn:craft <feature or description>` | Run the whole workflow, resumable | planned |
+| `/stn:fix <bug>` | Regular bug fix on `fix/<slug>`, from `develop` | planned |
+| `/stn:hotfix <bug>` | Urgent fix on `hotfix/<slug>`, from `master` | planned |
+| `/stn:release [version]` | Cut `release/X.Y.Z` from `develop` and open its pull requests | proposed |
+| `/stn:changelog [branch]` | Update `CHANGELOG.md` with exactly the changes in a release branch | planned |
+| `/stn:new-rule <rule>` | Add a project rule (`PATTERNS.md`) or a global rule | planned |
+| `/stn:scan <behavior>` | Find where the code does something, or confirm that it does not | planned |
+| `/stn:explain <code reference>` | Explain a piece of code, and why it is the way it is | planned |
+| `/stn:document <feature>` | Document an existing feature that has no documentation | planned |
+| `/stn:init` | Set a project up for the kit: folders, `.gitignore`, `PATTERNS.md`, stack profile | proposed |
+| `/stn:status` | Show the features in progress and where each workflow stopped | proposed |
+
+## Language packs
+
+| Pack | Stack | Status |
+|---|---|---|
+| `stn-go` | Go 1.26+, Gin, Fiber | planned |
+| `stn-python` | Python 3, pipenv, FastAPI, Flask, Django, Gunicorn | planned |
+| `stn-jvm` | Java 25, Kotlin 2, Gradle, Spring, Quarkus, Ktor | planned |
+| `stn-ts` | TypeScript, Node.js, Express, NestJS, Svelte, React, Vue | planned |
+
+A project's own skills take precedence over the packs: see [language adapters](plugins/stn/references/adapters.md).
+
+## Conventions
+
+- [Principles](plugins/stn/references/principles.md): language, precedence, traceability, evidence.
+- [Project layout](plugins/stn/references/project-layout.md): folders, names, feature lifecycle.
+- [Git flow](plugins/stn/references/git-flow.md): branches, commits, pull requests, versions.
+- [Layers and gates](plugins/stn/references/layers-and-gates.md): local, remote and quality layers; coverage.
+- [tasks.json](plugins/stn/references/tasks-json.md): the task breakdown format, with its [schema](plugins/stn/schemas/tasks.schema.json) and an [example](plugins/stn/schemas/tasks.example.json).
+- [Language adapters](plugins/stn/references/adapters.md): how the core delegates stack-specific work.
+
+## Roadmap
+
+1. **Foundation**: marketplace, core manifest, conventions. *(current)*
+2. **Ideation**: `discuss`, `research`, `revisit`.
+3. **Refinement and planning**: `specify`, `classify`, `open`, `plan`.
+4. **Execution and quality**: `implement`, `test`, `build`, `review`.
+5. **Language packs**: `stn-go`, `stn-python`, `stn-jvm`, `stn-ts`.
+6. **Delivery**: `close`, `fix`, `hotfix`, `release`, `changelog`.
+7. **Orchestration**: `craft`, `status`.
+8. **Knowledge and rules**: `scan`, `explain`, `document`, `new-rule`, `init`.
+
+## Developing the kit
+
+```bash
+claude plugin validate .          # validate the marketplace and its plugins
+claude --plugin-dir ./plugins     # try the plugins in one session, without installing them
+```
+
+The authoring rules are in [CLAUDE.md](CLAUDE.md).
+
+## License
+
+[MIT](LICENSE)
