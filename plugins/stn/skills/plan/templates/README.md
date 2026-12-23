@@ -32,6 +32,10 @@
 
 Exclusions: <each exclusion applied, with its reason, or none>. Measured on commit `<short sha>`.
 
+## Review
+
+<Filled in by stn:review: for each perspective (code, performance, security), the result and the open warnings, each with `path:line`, the problem and the suggested fix.>
+
 ## Sources
 
 <docs/refined/<slug>/, or the description the feature started from.>

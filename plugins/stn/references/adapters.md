@@ -9,7 +9,7 @@
 | `implement` | stn:plan, stn:implement | the idioms and conventions of the stack: project structure, error handling, structured logging, configuration, concurrency, framework usage, and how to write its tests |
 | `test` | stn:test | the commands for unit, integration and end-to-end tests, for concurrency and race checks, and for the coverage of the whole project and of the changed files, honoring the declared exclusions |
 | `build` | stn:build | the commands to build, lint and statically analyze, and how to start the application locally and smoke-test it |
-| `review` | stn:review | stack-specific checklists for the code, performance and security reviews, and the dependency audit commands |
+| `review` | stn:inspect, for stn:review | stack-specific checklists for the code, performance and security reviews, and the dependency audit commands |
 
 Adapters provide knowledge and commands. The core skill stays in charge of the workflow, the gates and the feature files.
 
@@ -56,7 +56,7 @@ A local skill replaces the pack for its capability. To build on the pack instead
 
 ## Calling an adapter
 
-Invoke it with the Skill tool, passing the component path and what the capability needs: the base branch and the changed files for `test` and `review`, the endpoints to smoke-test for `build`. The adapter answers with:
+Invoke it with the Skill tool, passing the component path and what the capability needs: the base branch and the changed files for `test` and `review`, the perspective for `review`, the endpoints to smoke-test for `build`. The adapter answers with:
 
 - `implement`: the conventions to follow in the component.
 - `test`: the commands run; the number of tests (total, new, passed, failed, skipped); the race check result; the coverage of the project and of the changed files; the exclusions applied; and, for each failure, the test and its cause.

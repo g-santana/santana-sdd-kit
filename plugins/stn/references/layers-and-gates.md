@@ -2,6 +2,8 @@
 
 Every task in `tasks.json` belongs to a layer. Layers are execution and validation phases, run in order: a layer starts only when every task of the layer before it is completed and that layer's gates pass.
 
+A gate result holds for the commit it was run on, which its entry in `progress.md` records. A later change to any file outside `features/wip/<id>/` makes it stale: run the gate again before relying on it.
+
 ## Layer 1: local
 
 All the code and tests that run on the developer's machine.
