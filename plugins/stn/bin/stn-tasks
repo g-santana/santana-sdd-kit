@@ -7,6 +7,9 @@ usage:
   stn-tasks sync FILE                     recompute stats and dependency_graph,
                                           rewrite FILE, then validate it
   stn-tasks next FILE                     list the tasks that can be worked on now
+  stn-tasks status FILE TASK STATUS       set the status of a task and update the stats;
+                                          a task starts only after its dependencies
+                                          and the lower layers are completed
 
 Exit status: 0 when FILE is valid, 1 when it has errors, 2 when it cannot be
 read or the command line is wrong. The rules are in references/tasks-json.md.
@@ -320,6 +323,16 @@ def cmd_check(args):
     return report(args.file, doc, errors, warnings)
 
 
+def write_synced(path, doc):
+    """Write doc with freshly derived stats and dependency_graph, in the stable format."""
+    stats, graph = derive(doc["tasks"])
+    synced = {"$schema": doc["$schema"]} if "$schema" in doc else {}
+    synced.update(feature=doc["feature"], stats=stats, tasks=doc["tasks"], dependency_graph=graph)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(dumps(synced) + "\n")
+    return synced
+
+
 def cmd_sync(args):
     doc, parse_error = read_json(args.file)
     errors = [parse_error] if parse_error else structure_errors(doc)
@@ -329,13 +342,37 @@ def cmd_sync(args):
         for message in errors or ["dependency cycle: " + " -> ".join(cycle)]:
             print(f"error: {message}")
         return 1
-    stats, graph = derive(doc["tasks"])
-    synced = {"$schema": doc["$schema"]} if "$schema" in doc else {}
-    synced.update(feature=doc["feature"], stats=stats, tasks=doc["tasks"], dependency_graph=graph)
-    with open(args.file, "w", encoding="utf-8") as handle:
-        handle.write(dumps(synced) + "\n")
+    synced = write_synced(args.file, doc)
     errors, warnings = validate(synced, None)
     return report(args.file, synced, errors, warnings)
+
+
+def cmd_status(args):
+    doc, parse_error = read_json(args.file)
+    errors, warnings = validate(doc, parse_error)
+    if errors:
+        return report(args.file, doc, errors, warnings)
+    tasks = doc["tasks"]
+    by_id = {task["id"]: task for task in tasks}
+    task = by_id.get(args.task)
+    if task is None:
+        print(f"error: {args.task} is not a task of {args.file}")
+        return 1
+    if args.status != "to do":
+        blockers = {dep for dep in task["depends_on"] if by_id[dep]["status"] != "completed"}
+        blockers |= {other["id"] for other in tasks if other["layer"] < task["layer"] and other["status"] != "completed"}
+        if blockers:
+            names = ", ".join(sorted(blockers))
+            print(
+                f"error: {task['id']} cannot be {args.status} before {names} "
+                f"{'is' if len(blockers) == 1 else 'are'} completed"
+            )
+            return 1
+    previous = task["status"]
+    task["status"] = args.status
+    synced = write_synced(args.file, doc)
+    print(f"{task['id']}: {previous} -> {args.status} ({synced['stats']['done']} of {synced['stats']['total']} completed)")
+    return 0
 
 
 def cmd_next(args):
@@ -377,6 +414,16 @@ def main():
     ready = commands.add_parser("next", help="list the tasks that can be worked on now")
     ready.add_argument("file")
     ready.set_defaults(run=cmd_next)
+    status = commands.add_parser("status", help="set the status of a task and update the stats")
+    status.add_argument("file")
+    status.add_argument("task", help="a task id, such as TASK-001")
+    status.add_argument(
+        "status",
+        type=lambda value: value.replace("-", " ").replace("_", " ").lower(),
+        choices=STATUSES,
+        help='"to do", "in progress" or "completed"',
+    )
+    status.set_defaults(run=cmd_status)
     args = parser.parse_args()
     sys.exit(args.run(args))
 

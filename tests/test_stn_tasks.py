@@ -164,6 +164,32 @@ class StnTasksTest(unittest.TestCase):
         self.expect(["sync", path], 0)
         self.expect(["next", path], 0, "layer 2: 1 task can be worked on now\nTASK-004")
 
+    def test_status_moves_a_task_and_updates_the_stats(self):
+        path = self.write(self.example)
+        self.expect(["status", path, "TASK-001", "in progress"], 0, "TASK-001: to do -> in progress (0 of 7 completed)")
+        self.expect(["status", path, "TASK-001", "completed"], 0, "TASK-001: in progress -> completed (1 of 7 completed)")
+        self.expect(["check", path], 0, "1 completed")
+        self.expect(["status", path, "TASK-002", "in-progress"], 0, "TASK-002: to do -> in progress")
+        self.expect(["status", path, "TASK-001", "to do"], 0, "TASK-001: completed -> to do (0 of 7 completed)")
+
+    def test_status_refuses_to_start_a_blocked_task(self):
+        path = self.write(self.example)
+        self.expect(["status", path, "TASK-002", "in progress"], 1, "TASK-002 cannot be in progress before TASK-001 is completed")
+        self.expect(
+            ["status", path, "TASK-005", "completed"],
+            1,
+            "TASK-005 cannot be completed before TASK-001, TASK-002, TASK-003, TASK-004 are completed",
+        )
+        with open(path, encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle), self.example)
+
+    def test_status_rejects_bad_input(self):
+        path = self.write(self.example)
+        self.expect(["status", path, "TASK-042", "completed"], 1, "TASK-042 is not a task")
+        self.expect(["status", path, "TASK-001", "done"], 2, "invalid choice")
+        stale = self.write(self.mutated(lambda d: task(d, "TASK-001").update(status="completed")), "stale.json")
+        self.expect(["status", stale, "TASK-002", "in progress"], 1, "stats are out of date")
+
     def test_spec_traceability(self):
         functional = self.write(
             "### US-1\n- AC-1\n- AC-2\n- AC-3\n### US-2\n- AC-4\n- AC-5\n- BR-1, BR-2\n- EC-1\n- EC-2\n",

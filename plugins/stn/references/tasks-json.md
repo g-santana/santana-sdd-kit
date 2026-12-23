@@ -61,5 +61,6 @@ The task breakdown of a feature, in `features/wip/<feature-id>/tasks.json`. stn:
 - `stn-tasks sync <file>` recomputes `stats` and `dependency_graph`, rewrites the file in a stable format, and validates it.
 - `stn-tasks check <file> [--spec <spec> ...]` validates the file against the schema and the rules above. Given the specs, it also checks traceability. A reference that no spec defines is an error, and so is a `US-n` or `AC-n` that no task implements. A `BR-n`, `EC-n` or `DD-n` that no task references is a warning.
 - `stn-tasks next <file>` lists the tasks that can be worked on now. These are the tasks of the lowest unfinished layer whose dependencies are completed, with the ones in progress first.
+- `stn-tasks status <file> <task> "<status>"` sets the status of a task and updates the derived data. It refuses to start or complete a task before its dependencies and every task of the lower layers are completed. Change statuses with it rather than by editing the file.
 
 Exit status: 0 when the file is valid, 1 when it has errors, 2 when it cannot be read.
