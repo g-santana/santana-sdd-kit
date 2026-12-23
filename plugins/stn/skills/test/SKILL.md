@@ -15,11 +15,11 @@ Follow `${CLAUDE_PLUGIN_ROOT}/references/principles.md`. The gates and the cover
 1. Find the feature with `${CLAUDE_PLUGIN_ROOT}/references/feature-lookup.md`, and check out its branch.
 2. The layer: the one given, or else the current layer (`layers-and-gates.md`). If tasks of that layer are not all completed, say that the results are provisional.
 3. The base of the branch (`${CLAUDE_PLUGIN_ROOT}/references/git-flow.md`) and the changed files: `git diff --name-only --diff-filter=d origin/<base>...HEAD`.
-4. The components those files belong to (the `Stack` section of `PATTERNS.md`), the `test` adapter of each (`${CLAUDE_PLUGIN_ROOT}/references/adapters.md`), and the `Coverage exclusions` of `PATTERNS.md`.
+4. The components those files belong to (the `Stack` section of `PATTERNS.md`), and the `Coverage exclusions` of `PATTERNS.md`.
 
 ## 2. Run the tests
 
-For each component, run its tests through its adapter, passing the component path, the base and the changed files:
+For each component, invoke its `test` adapter with the Skill tool, passing the component path, the base, the changed files and the layer, and run the tests as it says. `${CLAUDE_PLUGIN_ROOT}/references/adapters.md` says how to find the adapter: for a component of the `stn-go` pack without a local skill, it is `stn-go:test`. The tests to run:
 
 - **Layer 1**: the unit, integration, end-to-end and concurrency tests, with race detection where the stack has it, and the coverage of the changed files and of the whole component.
 - **Layer 2**: the same, plus the tests against the infrastructure services the feature uses. Tests that create, change or delete real resources, anything but emulated or disposable ones, run only with the user's explicit approval in this session.

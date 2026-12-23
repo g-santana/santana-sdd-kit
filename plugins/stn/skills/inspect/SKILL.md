@@ -25,7 +25,7 @@ Read everything below before you review: the specs and the project rules are cri
 ## 2. Review
 
 1. Read the checklist of the perspective: `${CLAUDE_SKILL_DIR}/checklists/<perspective>.md`.
-2. For each component the change touches, invoke its `review` adapter (`${CLAUDE_PLUGIN_ROOT}/references/adapters.md`) with the component path, the base, the changed files and the perspective, and apply its checklist as well. For the security perspective, run its dependency audit.
+2. For each component the change touches, invoke its `review` adapter with the Skill tool, passing the component path, the base, the changed files and the perspective, and apply its checklist as well. `${CLAUDE_PLUGIN_ROOT}/references/adapters.md` says how to find the adapter: for a component of the `stn-go` pack without a local skill, it is `stn-go:review`. For the security perspective, run its dependency audit.
 3. Check every item of both checklists against the change. Look for problems rather than for confirmation, and report only what you can show in the code: each item cites the line and explains what goes wrong.
 
 ## 3. Classify

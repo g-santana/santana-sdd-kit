@@ -15,7 +15,7 @@ Follow `${CLAUDE_PLUGIN_ROOT}/references/principles.md` and `${CLAUDE_PLUGIN_ROO
 1. Find the feature with `${CLAUDE_PLUGIN_ROOT}/references/feature-lookup.md`. It must be in `features/wip/<id>/` with a `tasks.json`: if it was not planned yet, stop and point to stn:plan. Check out its branch when another one is checked out. Stop and ask if tracked files have uncommitted changes that are not part of this feature.
 2. The layer: the one given, or else the current layer (`layers-and-gates.md`). `stn-tasks next features/wip/<id>/tasks.json` shows it and its ready tasks. Layer 3 belongs to stn:review: when only review tasks remain, say so and point to the next step.
 3. Read the specs, `tasks.json`, `progress.md`, `README.md` and `PATTERNS.md`, and the code that the tasks of the layer touch.
-4. For each component those tasks touch, get the conventions of its stack from its `implement` adapter (`${CLAUDE_PLUGIN_ROOT}/references/adapters.md`). Project rules win over them.
+4. For each component those tasks touch, invoke its `implement` adapter with the Skill tool, passing the component path, and follow the conventions it gives. Project rules win over them. `${CLAUDE_PLUGIN_ROOT}/references/adapters.md` says how to find the adapter: for a component of the `stn-go` pack without a local skill, it is `stn-go:implement`.
 5. Set the status line of `README.md` to `in progress`.
 
 ## 2. Work through the tasks

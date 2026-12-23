@@ -19,7 +19,7 @@ Follow `${CLAUDE_PLUGIN_ROOT}/references/principles.md`. The feature folder is `
    - `docs/raw/<slug>.md`, when it exists on this machine.
    - Without a refined folder, the source recorded in the README (a document or the text of a description) is the input.
 3. Read `PATTERNS.md`: the rules, the stack and the coverage exclusions.
-4. Study the code the feature touches until you know where each change goes: the modules and how they are layered, the patterns in use, the entities, the tests, the configuration, the infrastructure code and the CI pipeline. For each component, consult its `implement` adapter for the conventions of its stack (`${CLAUDE_PLUGIN_ROOT}/references/adapters.md`).
+4. Study the code the feature touches until you know where each change goes: the modules and how they are layered, the patterns in use, the entities, the tests, the configuration, the infrastructure code and the CI pipeline. For each component, invoke its `implement` adapter with the Skill tool for the conventions of its stack (`${CLAUDE_PLUGIN_ROOT}/references/adapters.md`; for a component of the `stn-go` pack, `stn-go:implement`).
 
 ## 2. Write the specs
 
