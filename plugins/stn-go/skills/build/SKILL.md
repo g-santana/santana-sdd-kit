@@ -9,7 +9,7 @@ user-invocable: false
 
 Inputs: $ARGUMENTS. They are the component path (the repository root when empty), the layer, and the endpoints to smoke-test with the status and response each one should give.
 
-Run the commands from the component directory. Keep binaries and logs in a temporary directory outside the repository (`mktemp -d`). Shell variables do not survive between commands: note the directory, the port and the process id, and use them literally.
+Run the commands from the component directory. Keep binaries and logs in a temporary directory outside the repository: `mktemp -d "${TMPDIR:-/tmp}/stn.XXXXXX"`, since a bare `mktemp -d` ignores `TMPDIR` on macOS. Shell variables do not survive between commands: note the directory, the port and the process id, and use them literally.
 
 ## 1. Checks
 

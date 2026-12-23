@@ -9,7 +9,7 @@ user-invocable: false
 
 Inputs: $ARGUMENTS. They are the component path (the repository root when empty), the base branch, the changed files and the layer.
 
-Run the `go` commands from the component directory, the one with its `go.mod`. Keep the reports in a temporary directory outside the repository (`mktemp -d`). Shell variables do not survive between commands: note the directory and use its path.
+Run the `go` commands from the component directory, the one with its `go.mod`. Keep the reports in a temporary directory outside the repository: `mktemp -d "${TMPDIR:-/tmp}/stn.XXXXXX"`, since a bare `mktemp -d` ignores `TMPDIR` on macOS. Shell variables do not survive between commands: note the directory and use its path.
 
 ## 1. Prepare
 
