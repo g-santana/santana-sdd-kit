@@ -53,9 +53,9 @@ master  ─▶ /stn:hotfix   ─▶ hotfix/<slug>                       ─▶ p
 
 | Skill | Purpose | Status |
 |---|---|---|
-| `/stn:discuss <topic>` | Discuss an idea until you say it is done; save the outcome to `docs/raw/` | planned |
-| `/stn:research <question>` | Research a subject on the web, keeping the sources available on request | planned |
-| `/stn:revisit <feature>` | Load a documented feature's context to answer questions and make decisions | planned |
+| `/stn:discuss <topic>` | Discuss an idea until you say it is done; save the outcome to `docs/raw/` | available |
+| `/stn:research <question>` | Research a subject on the web, keeping the sources available on request | available |
+| `/stn:revisit <feature>` | Load a documented feature's context to answer questions and make decisions | available |
 | `/stn:specify <raw document>` | Break a feature into work items in `docs/refined/<slug>/` | planned |
 | `/stn:classify <feature>` | Decide whether a feature is new or existing, with a confidence score | planned |
 | `/stn:open <feature>` | Open a new feature, or reopen an existing one, in `features/wip/` | planned |
@@ -99,8 +99,8 @@ A project's own skills take precedence over the packs: see [language adapters](p
 
 ## Roadmap
 
-1. **Foundation**: marketplace, core manifest, conventions. *(current)*
-2. **Ideation**: `discuss`, `research`, `revisit`.
+1. **Foundation**: marketplace, core manifest, conventions. *(done)*
+2. **Ideation**: `discuss`, `research`, `revisit`. *(current)*
 3. **Refinement and planning**: `specify`, `classify`, `open`, `plan`.
 4. **Execution and quality**: `implement`, `test`, `build`, `review`.
 5. **Language packs**: `stn-go`, `stn-python`, `stn-jvm`, `stn-ts`.
