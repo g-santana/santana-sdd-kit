@@ -34,6 +34,13 @@
       "description": "JVM language pack for stn: conventions, Gradle and Maven test runs with coverage and concurrency stress, compile, format and static checks, local smoke tests, and code, performance and security review for Java and Kotlin services with Spring Boot, Quarkus or Ktor.",
       "category": "development",
       "tags": ["sdd", "java", "kotlin", "gradle", "maven", "spring-boot", "quarkus", "ktor"]
+    },
+    {
+      "name": "stn-ts",
+      "source": "./plugins/stn-ts",
+      "description": "TypeScript language pack for stn: conventions, Vitest, Jest and node --test runs with coverage and concurrency stress, type, lint and format checks, local smoke tests, and code, performance and security review for TypeScript and JavaScript components on Node.js with Express, NestJS, React, Vue or Svelte.",
+      "category": "development",
+      "tags": ["sdd", "typescript", "javascript", "nodejs", "express", "nestjs", "react", "vue", "svelte"]
     }
   ]
 }
