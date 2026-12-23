@@ -11,6 +11,7 @@ A Claude Code plugin marketplace. Its deliverables are skills (Markdown), manife
   - `schemas/`: JSON Schemas of the files the skills produce, with a valid example of each.
   - `bin/`: deterministic helpers, on the Bash `PATH` while the plugin is enabled. Python 3, standard library only.
 - `plugins/stn-<pack>/`: language packs, the adapters described in `plugins/stn/references/adapters.md`.
+- `tests/`: tests of the helpers in `bin/`, with `unittest` from the standard library. They are not part of any plugin.
 
 ## Writing skills
 
@@ -30,6 +31,7 @@ A Claude Code plugin marketplace. Its deliverables are skills (Markdown), manife
 
 - `claude plugin validate .` passes.
 - Every JSON file parses, and each example in `schemas/` validates against its schema.
+- The helper tests pass: `python3 -m unittest discover -s tests`. A change to a helper comes with tests of its own.
 - Changed skills were tried in a session started with `claude --plugin-dir ./plugins`.
 
 ## Git

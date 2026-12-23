@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+"""Validate and maintain a stn tasks.json file.
+
+usage:
+  stn-tasks check FILE [--spec SPEC ...]  validate FILE; each --spec is a spec
+                                          file whose ids the tasks must cover
+  stn-tasks sync FILE                     recompute stats and dependency_graph,
+                                          rewrite FILE, then validate it
+  stn-tasks next FILE                     list the tasks that can be worked on now
+
+Exit status: 0 when FILE is valid, 1 when it has errors, 2 when it cannot be
+read or the command line is wrong. The rules are in references/tasks-json.md.
+"""
+
+import argparse
+import json
+import re
+import sys
+
+STATUSES = ("to do", "in progress", "completed")
+COMPLEXITIES = ("low", "medium", "high")
+REVIEW_TITLES = ("Code review", "Performance review", "Security review")
+TOP_KEYS = ("feature", "stats", "tasks", "dependency_graph")
+TASK_KEYS = (
+    "id", "title", "description", "status", "layer", "complexity",
+    "depends_on", "files", "acceptance_criteria", "references",
+)
+SPEC_PREFIXES = ("US", "AC", "BR", "EC", "DD")
+TASK_ID = re.compile(r"TASK-(?!000)[0-9]{3}")
+FEATURE_ID = re.compile(r"([0-9]{3}-)?[a-z0-9]+(-[a-z0-9]+)*")
+CRITERION = re.compile(r"(AC-[1-9][0-9]*|GATE): \S.*", re.DOTALL)
+REFERENCE = re.compile(r"(US|AC|BR|EC|DD)-[1-9][0-9]*")
+SPEC_ID = re.compile(r"\b(?:US|AC|BR|EC|DD)-[1-9][0-9]*\b")
+DRIVE = re.compile(r"[A-Za-z]:")
+INLINE_WIDTH = 72
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle), None
+    except OSError as error:
+        print(f"stn-tasks: cannot read {path}: {error.strerror}", file=sys.stderr)
+        sys.exit(2)
+    except json.JSONDecodeError as error:
+        return None, f"not valid JSON: {error}"
+
+
+def read_text(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+    except OSError as error:
+        print(f"stn-tasks: cannot read {path}: {error.strerror}", file=sys.stderr)
+        sys.exit(2)
+
+
+def valid_path(value):
+    return (
+        bool(value)
+        and not value.startswith("/")
+        and not DRIVE.match(value)
+        and "\\" not in value
+        and ".." not in value.split("/")
+    )
+
+
+def structure_errors(doc):
+    """Errors in the shape of the file: keys, types, enums and patterns."""
+    if not isinstance(doc, dict):
+        return ["the file must hold a JSON object"]
+    errors = [f"unknown key {key!r}" for key in doc if key not in TOP_KEYS and key != "$schema"]
+    errors += [f"missing key {key!r}" for key in TOP_KEYS if key not in doc]
+    feature = doc.get("feature")
+    if "feature" in doc and not (isinstance(feature, str) and FEATURE_ID.fullmatch(feature)):
+        errors.append("feature must be the feature id, such as 007-session-refresh")
+    for key in ("stats", "dependency_graph"):
+        if key in doc and not isinstance(doc[key], dict):
+            errors.append(f"{key} must be an object")
+    tasks = doc.get("tasks")
+    if "tasks" in doc:
+        if isinstance(tasks, list):
+            for index, task in enumerate(tasks):
+                errors.extend(task_errors(index, task))
+        else:
+            errors.append("tasks must be a list")
+    return errors
+
+
+def task_errors(index, task):
+    if not isinstance(task, dict):
+        return [f"tasks[{index}] must be an object"]
+    name = task["id"] if isinstance(task.get("id"), str) else f"tasks[{index}]"
+    errors = []
+
+    def error(message):
+        errors.append(f"{name}: {message}")
+
+    for key in task:
+        if key not in TASK_KEYS:
+            error(f"unknown key {key!r}")
+    for key in TASK_KEYS:
+        if key not in task:
+            error(f"missing key {key!r}")
+    if "id" in task and not (isinstance(task["id"], str) and TASK_ID.fullmatch(task["id"])):
+        error("id must look like TASK-001")
+    for key in ("title", "description"):
+        if key in task and not (isinstance(task[key], str) and task[key].strip()):
+            error(f"{key} must be a non-empty string")
+    if "status" in task and task["status"] not in STATUSES:
+        error("status must be one of: " + ", ".join(STATUSES))
+    if "layer" in task and not (type(task["layer"]) is int and task["layer"] in (1, 2, 3)):
+        error("layer must be 1, 2 or 3")
+    if "complexity" in task and task["complexity"] not in COMPLEXITIES:
+        error("complexity must be one of: " + ", ".join(COMPLEXITIES))
+    lists = (
+        ("depends_on", lambda v: TASK_ID.fullmatch(v), "task ids such as TASK-001"),
+        ("files", valid_path, "paths relative to the project root, with forward slashes"),
+        ("acceptance_criteria", lambda v: CRITERION.fullmatch(v), '"AC-n: ..." or "GATE: ..." items'),
+        ("references", lambda v: REFERENCE.fullmatch(v), "spec ids such as US-1, AC-2, BR-3, EC-4 or DD-5"),
+    )
+    for key, valid, expected in lists:
+        if key not in task:
+            continue
+        value = task[key]
+        if not isinstance(value, list):
+            error(f"{key} must be a list")
+            continue
+        invalid = [item for item in value if not (isinstance(item, str) and valid(item))]
+        if invalid:
+            error(f"{key} must hold {expected}; invalid: " + ", ".join(json.dumps(item) for item in invalid))
+        elif len(set(value)) != len(value):
+            error(f"{key} has repeated items")
+    if task.get("acceptance_criteria") == []:
+        error("acceptance_criteria needs at least one item")
+    return errors
+
+
+def find_cycle(tasks):
+    by_id = {task["id"]: task for task in tasks}
+    state = {}
+    path = []
+
+    def visit(task_id):
+        state[task_id] = "open"
+        path.append(task_id)
+        for dep in by_id[task_id]["depends_on"]:
+            if dep not in by_id:
+                continue
+            if state.get(dep) == "open":
+                return path[path.index(dep):] + [dep]
+            if dep not in state:
+                found = visit(dep)
+                if found:
+                    return found
+        path.pop()
+        state[task_id] = "done"
+        return None
+
+    for task in tasks:
+        if task["id"] not in state:
+            found = visit(task["id"])
+            if found:
+                return found
+    return None
+
+
+def rule_errors(doc):
+    """Errors against the rules a schema cannot express. Expects a valid structure."""
+    tasks = doc["tasks"]
+    errors = []
+    ids = [task["id"] for task in tasks]
+    if ids != [f"TASK-{number:03d}" for number in range(1, len(tasks) + 1)]:
+        errors.append("ids must run from TASK-001 in order, without gaps or repeats; found " + (", ".join(ids) or "no tasks"))
+    by_id = {task["id"]: task for task in tasks}
+    reviews = [task for task in tasks if task["layer"] == 3]
+    if sorted(task["title"] for task in reviews) != sorted(REVIEW_TITLES):
+        errors.append("layer 3 must hold exactly three tasks: " + ", ".join(REVIEW_TITLES))
+    for task in reviews:
+        if task["depends_on"]:
+            errors.append(f"{task['id']}: a layer 3 task has no depends_on")
+        if task["files"]:
+            errors.append(f"{task['id']}: a layer 3 task has no files")
+    for task in tasks:
+        numbers = [int(item[3:item.index(":")]) for item in task["acceptance_criteria"] if item.startswith("AC-")]
+        if numbers != list(range(1, len(numbers) + 1)):
+            errors.append(
+                f"{task['id']}: its acceptance criteria are its own, numbered AC-1, AC-2... within the task; "
+                "found " + ", ".join(f"AC-{number}" for number in numbers)
+                + " (the feature's acceptance criteria go in references)"
+            )
+        for dep in task["depends_on"]:
+            if dep == task["id"]:
+                errors.append(f"{task['id']}: depends on itself")
+            elif dep not in by_id:
+                errors.append(f"{task['id']}: depends on {dep}, which does not exist")
+            elif by_id[dep]["layer"] > task["layer"]:
+                errors.append(
+                    f"{task['id']}: in layer {task['layer']}, depends on {dep}, in the higher layer {by_id[dep]['layer']}"
+                )
+    cycle = find_cycle(tasks)
+    if cycle:
+        errors.append("dependency cycle: " + " -> ".join(cycle))
+    return errors
+
+
+def levels_of(tasks):
+    """The level of each task within its layer. Expects no cycles."""
+    by_id = {task["id"]: task for task in tasks}
+    level = {}
+
+    def visit(task_id):
+        if task_id not in level:
+            task = by_id[task_id]
+            same_layer = [dep for dep in task["depends_on"] if dep in by_id and by_id[dep]["layer"] == task["layer"]]
+            level[task_id] = 1 + max((visit(dep) for dep in same_layer), default=-1)
+        return level[task_id]
+
+    for task in tasks:
+        visit(task["id"])
+    return level
+
+
+def derive(tasks):
+    """The stats and dependency_graph that tasks imply."""
+    level = levels_of(tasks)
+    stats = {
+        "total": len(tasks),
+        "done": sum(task["status"] == "completed" for task in tasks),
+        "by_layer": {str(layer): sum(task["layer"] == layer for task in tasks) for layer in (1, 2, 3)},
+    }
+    by_layer = {}
+    for layer in (1, 2, 3):
+        members = [task["id"] for task in tasks if task["layer"] == layer]
+        if members:
+            depth = max(level[member] for member in members)
+            by_layer[str(layer)] = {
+                f"level_{k}": sorted(member for member in members if level[member] == k) for k in range(depth + 1)
+            }
+    return stats, {"by_layer": by_layer}
+
+
+def spec_findings(doc, spec_paths):
+    """Errors and warnings in the traceability between the tasks and the specs."""
+    defined = set()
+    for path in spec_paths:
+        defined.update(SPEC_ID.findall(read_text(path)))
+    referenced = {ref for task in doc["tasks"] for ref in task["references"]}
+
+    def order(ref):
+        prefix, number = ref.split("-")
+        return SPEC_PREFIXES.index(prefix), int(number)
+
+    errors = [f"the tasks reference {ref}, which no spec defines" for ref in sorted(referenced - defined, key=order)]
+    unreferenced = sorted(defined - referenced, key=order)
+    errors += [f"{ref} is not implemented by any task" for ref in unreferenced if ref[:2] in ("US", "AC")]
+    warnings = [f"{ref} is not referenced by any task" for ref in unreferenced if ref[:2] not in ("US", "AC")]
+    return errors, warnings
+
+
+def validate(doc, parse_error, spec_paths=()):
+    if parse_error:
+        return [parse_error], []
+    errors = structure_errors(doc)
+    if errors:
+        return errors, []
+    errors = rule_errors(doc)
+    if not find_cycle(doc["tasks"]):
+        stats, graph = derive(doc["tasks"])
+        if doc["stats"] != stats:
+            errors.append("stats are out of date: run stn-tasks sync")
+        if doc["dependency_graph"] != graph:
+            errors.append("dependency_graph is out of date: run stn-tasks sync")
+    warnings = []
+    if spec_paths:
+        spec_errors, warnings = spec_findings(doc, spec_paths)
+        errors += spec_errors
+    return errors, warnings
+
+
+def report(path, doc, errors, warnings):
+    if errors:
+        print(f"{path}: {len(errors)} error{'s' if len(errors) != 1 else ''}")
+    else:
+        stats = doc["stats"]["by_layer"]
+        print(
+            f"{path}: valid ({doc['stats']['total']} tasks: {stats['1']} local, {stats['2']} remote, "
+            f"{stats['3']} quality; {doc['stats']['done']} completed)"
+        )
+    for message in errors:
+        print(f"error: {message}")
+    for message in warnings:
+        print(f"warning: {message}")
+    return 1 if errors else 0
+
+
+def dumps(value, indent=0):
+    """JSON with two-space indentation and short lists of scalars on one line."""
+    pad = "  " * indent
+    inner = "  " * (indent + 1)
+    if isinstance(value, dict):
+        if not value:
+            return "{}"
+        items = [f"{inner}{json.dumps(key, ensure_ascii=False)}: {dumps(item, indent + 1)}" for key, item in value.items()]
+        return "{\n" + ",\n".join(items) + "\n" + pad + "}"
+    if isinstance(value, list):
+        if not value:
+            return "[]"
+        if not any(isinstance(item, (dict, list)) for item in value):
+            inline = "[" + ", ".join(json.dumps(item, ensure_ascii=False) for item in value) + "]"
+            if len(inline) <= INLINE_WIDTH:
+                return inline
+        return "[\n" + ",\n".join(inner + dumps(item, indent + 1) for item in value) + "\n" + pad + "]"
+    return json.dumps(value, ensure_ascii=False)
+
+
+def cmd_check(args):
+    doc, parse_error = read_json(args.file)
+    errors, warnings = validate(doc, parse_error, args.spec)
+    return report(args.file, doc, errors, warnings)
+
+
+def cmd_sync(args):
+    doc, parse_error = read_json(args.file)
+    errors = [parse_error] if parse_error else structure_errors(doc)
+    cycle = None if errors else find_cycle(doc["tasks"])
+    if errors or cycle:
+        print(f"{args.file}: cannot sync")
+        for message in errors or ["dependency cycle: " + " -> ".join(cycle)]:
+            print(f"error: {message}")
+        return 1
+    stats, graph = derive(doc["tasks"])
+    synced = {"$schema": doc["$schema"]} if "$schema" in doc else {}
+    synced.update(feature=doc["feature"], stats=stats, tasks=doc["tasks"], dependency_graph=graph)
+    with open(args.file, "w", encoding="utf-8") as handle:
+        handle.write(dumps(synced) + "\n")
+    errors, warnings = validate(synced, None)
+    return report(args.file, synced, errors, warnings)
+
+
+def cmd_next(args):
+    doc, parse_error = read_json(args.file)
+    errors, warnings = validate(doc, parse_error)
+    if errors:
+        return report(args.file, doc, errors, warnings)
+    tasks = doc["tasks"]
+    by_id = {task["id"]: task for task in tasks}
+    level = levels_of(tasks)
+    pending = [task for task in tasks if task["status"] != "completed"]
+    if not pending:
+        print("all tasks are completed")
+        return 0
+    layer = min(task["layer"] for task in pending)
+    ready = [
+        task for task in pending
+        if task["layer"] == layer and all(by_id[dep]["status"] == "completed" for dep in task["depends_on"])
+    ]
+    ready.sort(key=lambda task: (task["status"] != "in progress", level[task["id"]], task["id"]))
+    print(f"layer {layer}: {len(ready)} task{'s' if len(ready) != 1 else ''} can be worked on now")
+    for task in ready:
+        print(f"{task['id']}  level {level[task['id']]}  {task['status']:<11}  {task['title']}")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="stn-tasks", description="Validate and maintain a stn tasks.json file."
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("check", help="validate the file")
+    check.add_argument("file")
+    check.add_argument("--spec", action="append", default=[], help="a spec file whose ids the tasks must cover")
+    check.set_defaults(run=cmd_check)
+    sync = commands.add_parser("sync", help="recompute stats and dependency_graph, then validate")
+    sync.add_argument("file")
+    sync.set_defaults(run=cmd_sync)
+    ready = commands.add_parser("next", help="list the tasks that can be worked on now")
+    ready.add_argument("file")
+    ready.set_defaults(run=cmd_next)
+    args = parser.parse_args()
+    sys.exit(args.run(args))
+
+
+if __name__ == "__main__":
+    main()

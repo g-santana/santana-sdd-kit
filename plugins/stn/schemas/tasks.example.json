@@ -40,10 +40,7 @@
       "layer": 1,
       "complexity": "high",
       "depends_on": ["TASK-001"],
-      "files": [
-        "internal/session/service.go",
-        "internal/session/service_test.go"
-      ],
+      "files": ["internal/session/service.go", "internal/session/service_test.go"],
       "acceptance_criteria": [
         "AC-1: A valid refresh token yields a new token pair, and the presented token is revoked",
         "AC-2: Presenting a revoked token revokes every token of its family",

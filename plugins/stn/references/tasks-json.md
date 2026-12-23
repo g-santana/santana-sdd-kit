@@ -48,8 +48,18 @@ The task breakdown of a feature, in `features/wip/<feature-id>/tasks.json`. stn:
 5. **Acceptance criteria**: `AC-n: ...` items, numbered from 1 within the task, state what must be true. `GATE: ...` items name a check that must pass, such as `GATE: build passes` or `GATE: curl localhost:8080/health answers 200`. Every task has at least one criterion.
 6. **References** are ids defined in the feature's specs: `US-n` (user story), `AC-n` (acceptance criterion), `BR-n` (business rule) and `EC-n` (edge case) in `functional-spec.md`, and `DD-n` (design decision) in `technical-spec.md`.
 7. **Status** moves from `to do` to `in progress` to `completed`. A task is `completed` only when every criterion holds and every gate passed, with the evidence in `progress.md`.
-8. **Derived data**: `stats` and `dependency_graph` are computed from `tasks`. Recompute both whenever a task is added or removed, or changes status, layer or dependencies.
+8. **Derived data**: `stats` and `dependency_graph` are computed from `tasks`. Recompute both with `stn-tasks sync` whenever a task is added or removed, or changes status, layer or dependencies.
    - `stats.total` is the number of tasks, `stats.done` the number of `completed` tasks, and `stats.by_layer` the number of tasks in each layer, with all three keys present.
    - `dependency_graph.by_layer` has one entry per layer that has tasks. A task is at level 0 when none of its dependencies is in its own layer; otherwise its level is one more than the highest level among its same-layer dependencies. Each task appears in exactly one level, and the ids in a level are sorted.
 9. **Parallel work**: tasks at the same level of a layer do not depend on one another. They may run in parallel only when their `files` do not overlap.
 10. **Reopened features**: keep the completed tasks as history, add the new tasks with the next ids, and set the three layer 3 tasks back to `to do`.
+
+## The stn-tasks helper
+
+`stn-tasks` is on the `PATH` while the plugin is enabled.
+
+- `stn-tasks sync <file>` recomputes `stats` and `dependency_graph`, rewrites the file in a stable format, and validates it.
+- `stn-tasks check <file> [--spec <spec> ...]` validates the file against the schema and the rules above. Given the specs, it also checks traceability. A reference that no spec defines is an error, and so is a `US-n` or `AC-n` that no task implements. A `BR-n`, `EC-n` or `DD-n` that no task references is a warning.
+- `stn-tasks next <file>` lists the tasks that can be worked on now. These are the tasks of the lowest unfinished layer whose dependencies are completed, with the ones in progress first.
+
+Exit status: 0 when the file is valid, 1 when it has errors, 2 when it cannot be read.
