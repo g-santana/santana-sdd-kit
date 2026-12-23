@@ -15,6 +15,7 @@ In Claude Code:
 /plugin install stn@santana-sdd-kit
 /plugin install stn-go@santana-sdd-kit       # the pack of each stack the project uses
 /plugin install stn-python@santana-sdd-kit
+/plugin install stn-jvm@santana-sdd-kit
 ```
 
 The skills are then available as `/stn:<skill>`, for example `/stn:discuss`. A language pack installs `stn` with it, and its skills are not invoked by hand: the workflow calls them.
@@ -86,7 +87,7 @@ master  ─▶ /stn:hotfix   ─▶ hotfix/<slug>                       ─▶ p
 |---|---|---|
 | `stn-go` | Go 1.26+, net/http, Gin, Fiber | available |
 | `stn-python` | Python 3, pipenv, FastAPI, Flask, Django, Gunicorn | available |
-| `stn-jvm` | Java 25, Kotlin 2, Gradle, Spring, Quarkus, Ktor | planned |
+| `stn-jvm` | Java 25, Kotlin 2, Gradle, Maven, Spring Boot, Quarkus, Ktor | available |
 | `stn-ts` | TypeScript, Node.js, Express, NestJS, Svelte, React, Vue | planned |
 
 A project's own skills take precedence over the packs: see [language adapters](plugins/stn/references/adapters.md).

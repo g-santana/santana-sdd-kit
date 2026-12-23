@@ -75,7 +75,7 @@ An adapter runs the tools the project declares, at the versions it pins, through
 |---|---|
 | `stn-go` | Go 1.26+, Gin, Fiber |
 | `stn-python` | Python 3, pipenv, FastAPI, Flask, Django, Gunicorn |
-| `stn-jvm` | Java 25, Kotlin 2, Gradle, Spring, Quarkus, Ktor |
+| `stn-jvm` | Java 25, Kotlin 2, Gradle, Maven, Spring Boot, Quarkus, Ktor |
 | `stn-ts` | TypeScript, Node.js, Express, NestJS, Svelte, React, Vue |
 
 A pack provides one skill per capability, named after it (`skills/test/SKILL.md` becomes `stn-go:test`), with `user-invocable: false`: the core invokes these skills, users do not. Framework details live in the pack's `references/` folder, one file per framework with a section for each capability that needs them, read only when the component uses that framework. Every pack declares `stn` as a dependency.
