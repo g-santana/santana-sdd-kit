@@ -27,6 +27,13 @@
       "description": "Python language pack for stn: conventions, pytest runs with coverage and concurrency stress, lock, lint and type checks, local smoke tests, and code, performance and security review for Python 3 services with pipenv, FastAPI, Flask, Django or Gunicorn.",
       "category": "development",
       "tags": ["sdd", "python", "pipenv", "fastapi", "flask", "django"]
+    },
+    {
+      "name": "stn-jvm",
+      "source": "./plugins/stn-jvm",
+      "description": "JVM language pack for stn: conventions, Gradle and Maven test runs with coverage and concurrency stress, compile, format and static checks, local smoke tests, and code, performance and security review for Java and Kotlin services with Spring Boot, Quarkus or Ktor.",
+      "category": "development",
+      "tags": ["sdd", "java", "kotlin", "gradle", "maven", "spring-boot", "quarkus", "ktor"]
     }
   ]
 }
