@@ -1,0 +1,18 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "santana-sdd-kit",
+  "description": "Spec-Driven Development (SDD) for Claude Code: a language-agnostic workflow from idea to reviewed pull request, plus language packs.",
+  "owner": {
+    "name": "Gabriel Santana Barroso",
+    "url": "https://github.com/g-santana"
+  },
+  "plugins": [
+    {
+      "name": "stn",
+      "source": "./plugins/stn",
+      "description": "Core SDD workflow: discuss, specify, plan, implement, test, build, review and close features, with git flow, quality gates and resumable state. Language-agnostic: stack-specific work goes to language packs and project-local skills.",
+      "category": "development",
+      "tags": ["sdd", "spec-driven-development", "workflow", "git-flow", "testing", "code-review"]
+    }
+  ]
+}
