@@ -60,10 +60,10 @@ master  ─▶ /stn:hotfix   ─▶ hotfix/<slug>                       ─▶ p
 | `/stn:classify <feature>` | Decide whether a feature is new or existing, with a confidence score | available |
 | `/stn:open <feature>` | Open a new feature, or reopen an existing one, in `features/wip/` | available |
 | `/stn:plan <feature>` | Write the specs, `tasks.json`, `progress.md` and `README.md` | available |
-| `/stn:implement <feature>` | Implement the planned tasks | planned |
-| `/stn:test <feature>` | Run the tests, enforce the coverage thresholds, test concurrency | planned |
-| `/stn:build <feature>` | Validate the build: local checks, then CI and infrastructure for the remote layer | planned |
-| `/stn:review <feature>` | Code, performance and security review | planned |
+| `/stn:implement <feature>` | Implement the planned tasks | available |
+| `/stn:test <feature>` | Run the tests, enforce the coverage thresholds, test concurrency | available |
+| `/stn:build <feature>` | Validate the build: local checks, then CI and infrastructure for the remote layer | available |
+| `/stn:review <feature>` | Code, performance and security review, each by an independent reviewer; every finding is fixed | available |
 | `/stn:close <feature>` | Archive the feature, push the branch and open the pull request | planned |
 | `/stn:craft <feature or description>` | Run the whole workflow, resumable | planned |
 | `/stn:fix <bug>` | Regular bug fix on `fix/<slug>`, from `develop` | planned |
@@ -101,8 +101,8 @@ A project's own skills take precedence over the packs: see [language adapters](p
 
 1. **Foundation**: marketplace, core manifest, conventions. *(done)*
 2. **Ideation**: `discuss`, `research`, `revisit`. *(done)*
-3. **Refinement and planning**: `specify`, `classify`, `open`, `plan`. *(current)*
-4. **Execution and quality**: `implement`, `test`, `build`, `review`.
+3. **Refinement and planning**: `specify`, `classify`, `open`, `plan`. *(done)*
+4. **Execution and quality**: `implement`, `test`, `build`, `review`. *(current)*
 5. **Language packs**: `stn-go`, `stn-python`, `stn-jvm`, `stn-ts`.
 6. **Delivery**: `close`, `fix`, `hotfix`, `release`, `changelog`.
 7. **Orchestration**: `craft`, `status`.
