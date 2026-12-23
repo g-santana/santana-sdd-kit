@@ -38,11 +38,11 @@ Then stress the code that runs concurrently. For each test that exercises it, ru
 From the repository root:
 
 ```sh
-git diff --name-only --diff-filter=d origin/<base>...HEAD -- '<component>/*.go' ':(exclude)*_test.go' \
+git diff --name-only --diff-filter=d origin/<base>...HEAD -- '<component>/*.go' ':(exclude)<component>/*_test.go' \
   | stn-coverage <tmp>/cover*.out --root <component> --changed - --exclude '<glob>' ...
 ```
 
-For a component at the root, the pathspec is `'*.go'`. `stn-coverage` prints the coverage of the whole component and of the changed files. It counts statements, as `go tool cover` does, and fails when either measure is below 90%. Add `--list` to see the least covered files.
+For a component at the root, the pathspecs are `'*.go' ':(exclude)*_test.go'`. The exclusion starts with the component path, like the first pathspec: git matches exclusions after the prefix the pathspecs share, so one without it excludes the wrong files. `stn-coverage` prints the coverage of the whole component and of the changed files. It counts statements, as `go tool cover` does, and fails when either measure is below 90%. Add `--list` to see the least covered files.
 
 A changed file with no function has no statements, so the profile leaves it out and `stn-coverage` reports it as missing. Check that it only declares types, constants or variables, then pass it with `--no-code <file>`.
 
