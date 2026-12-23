@@ -43,6 +43,8 @@ stn:craft runs implement, test and build for each layer that has tasks, then the
 | Layer 2 | the layer 2 tasks | tests against the infrastructure services | push; CI pipeline; infrastructure checks |
 | Layer 3 | | | stn:review runs the three review tasks |
 
+Unless the user or stn:craft names the layer, stn:implement works on the lowest layer that has unfinished tasks. stn:test and stn:build validate layer 2 when it has tasks and they are all completed, and layer 1 otherwise.
+
 ## Coverage
 
 - **Thresholds**: at least 90% on the changed files and at least 90% on the whole project. Both must pass.

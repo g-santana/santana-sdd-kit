@@ -16,7 +16,9 @@ The same feature can be at several stages at once, for example discussed, refine
 
 ## Steps
 
-Start with `stn-feature list`: it prints every feature document of the project with its stage, name, title and path.
+When the user gives no reference, use the feature of the current branch: `feature/<name>` belongs to the folder in `features/wip/` whose name `<name>` starts with, such as `features/wip/007-session-refresh/` for `feature/007-session-refresh-ttl`. On any other branch, ask.
+
+Otherwise, start with `stn-feature list`: it prints every feature document of the project with its stage, name, title and path.
 
 1. **Exact match.** The reference is a path, a feature id (`007-session-refresh`), a number (`7` or `007`) or a slug (`session-refresh`) that exists at one of the paths above.
 2. **Name match.** The words of the reference appear in a slug or in a document title (its first `#` heading). Documents are in English: translate Portuguese words before comparing, and try synonyms.
