@@ -42,7 +42,7 @@ For each component and capability, use the first adapter found:
 1. **Mapped local skill**: the skill named for that capability and component in the `Skills` section of `PATTERNS.md`.
 2. **Conventional local skill**: a project skill in `.claude/skills/` named `stn-<capability>-<component>` or `stn-<capability>`, for example `stn-test-api`.
 3. **Language pack**: the skill `stn-<pack>:<capability>`, for example `stn-go:test`, when the pack is installed.
-4. **No adapter**: use the toolchain's standard commands, and tell the user which pack to install.
+4. **No adapter**: use the toolchain's standard commands, count the tests with `stn-tests`, measure the coverage with `stn-coverage`, and tell the user which pack to install.
 
 ```markdown
 ## Skills
@@ -62,6 +62,8 @@ Invoke it with the Skill tool, passing the component path and what the capabilit
 - `test`: the commands run; the number of tests (total, new, passed, failed, skipped); the race check result; the coverage of the project and of the changed files; the exclusions applied; and, for each failure, the test and its cause.
 - `build`: each check (build, lint, static analysis, start, each endpoint) with its command and its result.
 - `review`: for each perspective, the items found, each one a `finding` or a `warning`, with `file:line`, the problem and the fix.
+
+The numbers come from the `stn` plugin's own helpers, so that every stack reports them the same way: `stn-tests` counts the tests run, passed, failed and skipped from the runner's report, and `stn-coverage` measures the whole component and the changed files from the coverage tool's report, with the exclusions applied.
 
 ## Language packs
 
