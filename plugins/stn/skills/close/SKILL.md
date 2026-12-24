@@ -13,6 +13,7 @@ Follow `${CLAUDE_PLUGIN_ROOT}/references/principles.md`, `${CLAUDE_PLUGIN_ROOT}/
 ## 1. Check that it is finished
 
 1. Find the feature with `${CLAUDE_PLUGIN_ROOT}/references/feature-lookup.md`, and check out its branch: `feature/<id>`, or the `fix/*` or `hotfix/*` branch that reopened it (`${CLAUDE_PLUGIN_ROOT}/references/fixes.md`). Its base is what `stn-feature base` prints.
+   - **Already archived**: an earlier run was interrupted after it archived the feature. The branch then has `features/<id>/` and the close commit, and no `features/wip/<id>/`. Skip the rest of this section and section 2, except the changelog of step 5 on a `hotfix/*` branch when `CHANGELOG.md` has no section for its version yet, and go on with section 3.
 2. Check every item below. When one fails, say what is missing and which step does it, and stop: only finished work is closed.
    - Tracked files have no uncommitted changes.
    - `stn-tasks check features/wip/<id>/tasks.json` passes, and every task is completed, the three reviews included.
