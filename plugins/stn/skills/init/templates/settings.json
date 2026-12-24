@@ -1,0 +1,10 @@
+{
+  "extraKnownMarketplaces": {
+    "santana-sdd-kit": {
+      "source": { "source": "github", "repo": "g-santana/santana-sdd-kit" }
+    }
+  },
+  "enabledPlugins": {
+    "stn@santana-sdd-kit": true
+  }
+}

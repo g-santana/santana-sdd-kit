@@ -44,6 +44,20 @@ docs/raw/
 .stn/
 ```
 
+## PATTERNS.md
+
+The project's own rules and profile, which take precedence over the defaults of this kit (`principles.md`). stn:init creates it from `${CLAUDE_PLUGIN_ROOT}/skills/init/templates/PATTERNS.md`. Its sections, each one optional:
+
+| Section | Content | Defined in |
+|---|---|---|
+| `Stack` | the components: path, language pack, languages and frameworks | `adapters.md` |
+| `Skills` | the local skills that take the place of a pack's adapter | `adapters.md` |
+| `Rules` | the project's development rules and patterns | stn:new-rule |
+| `Coverage exclusions` | the code left out of coverage, each with its reason | `layers-and-gates.md` |
+| `Release` | the files that hold the version | `releasing.md` |
+
+The project's `CLAUDE.md` imports it with an `@PATTERNS.md` line, so that its rules apply in every session, and not only in the skills of this kit.
+
 ## Names
 
 - **Slug**: the short name of a feature, fix or topic. English, lowercase ASCII letters and digits separated by single hyphens (kebab-case), derived from the title and translated when the title is in Portuguese. Keep it short enough for its branch name to fit in 40 characters (`git-flow.md`): at most 28 characters for a feature slug. Example: `session-refresh`.
