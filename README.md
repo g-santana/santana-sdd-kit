@@ -50,6 +50,7 @@ idea ─▶ /stn:discuss ─▶ docs/raw/<slug>.md ─▶ /stn:specify ─▶ do
 develop ─▶ /stn:fix      ─▶ fix/<slug>     ─▶ /stn:close           ─▶ pull request into develop
 develop ─▶ /stn:release  ─▶ release/X.Y.Z  (+ /stn:changelog)    ─▶ pull request into master ─▶ /stn:release finish
 master  ─▶ /stn:hotfix   ─▶ hotfix/<slug>  ─▶ /stn:close           ─▶ pull request into master ─▶ /stn:release finish
+develop ─▶ /stn:document ─▶ chore/docs-<slug>                      ─▶ pull request into develop
 ```
 
 `/stn:craft` runs the whole sequence without stopping, records the last step it completed, and picks up from there after any interruption. `/stn:status` shows every workflow and every feature in progress, and where each one stopped. Implement, test and build run once per [layer](plugins/stn/references/layers-and-gates.md): local first, then remote when the feature needs infrastructure services; the review closes the quality layer.
@@ -77,11 +78,11 @@ A fix reopens the feature whose behavior it corrects, records there what was wro
 | `/stn:hotfix <bug>` | Urgent fix of the released version on `hotfix/<slug>`, from `master`, as a patch release | available |
 | `/stn:release [version \| finish]` | Cut `release/X.Y.Z` from `develop` and open its pull request; `finish` tags it and opens the back-merge | available |
 | `/stn:changelog [branch]` | Update `CHANGELOG.md` with exactly the changes in a release branch | available |
-| `/stn:new-rule <rule>` | Add a project rule (`PATTERNS.md`) or a global rule | planned |
-| `/stn:scan <behavior>` | Find where the code does something, or confirm that it does not | planned |
-| `/stn:explain <code reference>` | Explain a piece of code, and why it is the way it is | planned |
-| `/stn:document <feature>` | Document an existing feature that has no documentation | planned |
-| `/stn:init` | Set a project up for the kit: folders, `.gitignore`, `PATTERNS.md`, stack profile | proposed |
+| `/stn:new-rule <rule>` | Add a project rule (`PATTERNS.md`) or a global rule (`~/.claude/rules/`) | available |
+| `/stn:scan <behavior>` | Find where the code does something, or confirm that it does not | available |
+| `/stn:explain <code reference>` | Explain a piece of code, and why it is the way it is | available |
+| `/stn:document <feature>` | Document an existing feature that has no documentation, in `features/<slug>/` | available |
+| `/stn:init` | Set a project up for the kit: `develop`, `.gitignore`, `PATTERNS.md` with the stack, the team's settings | available |
 | `/stn:status` | Show the features in progress and where each workflow stopped | available |
 
 ## Language packs
@@ -115,7 +116,7 @@ A project's own skills take precedence over the packs: see [language adapters](p
 5. **Language packs**: `stn-go`, `stn-python`, `stn-jvm`, `stn-ts`. *(done)*
 6. **Delivery**: `close`, `fix`, `hotfix`, `release`, `changelog`. *(done)*
 7. **Orchestration**: `craft`, `status`. *(done)*
-8. **Knowledge and rules**: `scan`, `explain`, `document`, `new-rule`, `init`.
+8. **Knowledge and rules**: `scan`, `explain`, `document`, `new-rule`, `init`. *(done)*
 
 ## Developing the kit
 
