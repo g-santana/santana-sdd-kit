@@ -60,10 +60,20 @@ Messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1
 | `release/X.Y.Z` | `master` | stn:release finish tags `vX.Y.Z` on `master` and opens the back-merge into `develop` |
 | `hotfix/*` | `master` | stn:release finish tags the new patch version on `master` and opens the back-merge into `develop`, or into the open `release/*` branch |
 
-- Title in Conventional Commits style. Body: summary, link to the feature README, test and coverage results, review results and risks.
-- Use the host's CLI when it is available (`gh` for GitHub, `glab` for GitLab). Otherwise print the title, the body and the compare URL so the user can open the pull request.
+- Title in Conventional Commits style, at most 72 characters. Body: summary, link to the feature README, test and coverage results, review results and risks, as far as they apply to the change.
 - Merge `release/*` and `hotfix/*` pull requests with a merge commit, never by squashing or rebasing: the tag, the back-merge and the changelog of the next release rely on `master` holding the branch's own commits. Feature and fix pull requests can be merged as the project prefers.
 - `stn` never merges a pull request: merging is a human decision.
+
+### Opening a pull request
+
+The skill that opens it gives the title and the body.
+
+1. Push the branch, setting its upstream on the first push: `git push -u origin <branch>`. When the push is rejected because the remote branch has commits this one lacks, stop and tell the user: never force a push. Without a remote, say so, and print the pull request of step 3 for later.
+2. Write the body in a temporary file outside the repository.
+3. Open the pull request into the base, or update the one the branch already has, such as a draft opened earlier:
+   - GitHub, with `gh` (`gh auth status` passes): `gh pr list --head <branch> --base <base> --state open --json number,url,isDraft`. When it finds one, run `gh pr edit <number> --title <title> --body-file <file>`, then `gh pr ready <number>` if it is a draft. Otherwise, run `gh pr create --base <base> --head <branch> --title <title> --body-file <file>`.
+   - GitLab, with `glab`: `glab mr list --source-branch <branch> --target-branch <base> --output json`. When it finds one, run `glab mr update <id> --title <title> --description-file <file> --ready --yes`. Otherwise, run `glab mr create --source-branch <branch> --target-branch <base> --title <title> --description-file <file> --yes`.
+   - Otherwise, the user opens it. Print the title, the address to open it and the whole body in your reply, the body in a fenced code block that can be copied as it is. The path of the body's file is not enough: the user may not be able to open a temporary file. The address is `https://github.com/<owner>/<repo>/compare/<base>...<branch>?expand=1` on GitHub, or `https://<host>/<group>/<project>/-/merge_requests/new?merge_request[source_branch]=<branch>&merge_request[target_branch]=<base>` on GitLab.
 
 ## Versions and tags
 

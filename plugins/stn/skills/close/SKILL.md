@@ -32,13 +32,10 @@ Follow `${CLAUDE_PLUGIN_ROOT}/references/principles.md`, `${CLAUDE_PLUGIN_ROOT}/
 
 ## 3. Push and open the pull request
 
-1. Push the branch, setting its upstream on the first push: `git push -u origin <branch>`. When the push is rejected because the remote branch has commits this one lacks, stop and tell the user: never force a push. Without a remote, say so, and print the pull request of step 3 for later.
-2. The title, in Conventional Commits style and at most 72 characters: `feat(<scope>): <what the feature delivers>` for a feature, and `fix(<scope>): <what was fixed>` for a fix or a hotfix.
-3. The body, from `${CLAUDE_SKILL_DIR}/templates/pull-request.md`, filled in from `README.md`, `progress.md` and, for a fix, its entry under "Fixes". Write it in a temporary file outside the repository.
-4. Open the pull request into the base, or update the one the branch already has, such as the draft stn:build opens for a layer 2 pipeline:
-   - GitHub, with `gh` (`gh auth status` passes): `gh pr list --head <branch> --base <base> --state open --json number,url,isDraft`. When it finds one, run `gh pr edit <number> --title <title> --body-file <file>`, then `gh pr ready <number>` if it is a draft. Otherwise, run `gh pr create --base <base> --head <branch> --title <title> --body-file <file>`.
-   - GitLab, with `glab`: `glab mr list --source-branch <branch> --target-branch <base> --output json`. When it finds one, run `glab mr update <id> --title <title> --description-file <file> --ready --yes`. Otherwise, run `glab mr create --source-branch <branch> --target-branch <base> --title <title> --description-file <file> --yes`.
-   - Otherwise, print the title, the address to open it and the body itself, in a fenced code block that can be copied as it is, not only the path of its file. The address is `https://github.com/<owner>/<repo>/compare/<base>...<branch>?expand=1` on GitHub, or `https://<host>/<group>/<project>/-/merge_requests/new?merge_request[source_branch]=<branch>&merge_request[target_branch]=<base>` on GitLab.
+Push the branch and open its pull request into the base as `git-flow.md` says (Opening a pull request), or update the one the branch already has, such as the draft stn:build opens for a layer 2 pipeline:
+
+- The title, in Conventional Commits style and at most 72 characters: `feat(<scope>): <what the feature delivers>` for a feature, and `fix(<scope>): <what was fixed>` for a fix or a hotfix.
+- The body, from `${CLAUDE_SKILL_DIR}/templates/pull-request.md`, filled in from `README.md`, `progress.md` and, for a fix, its entry under "Fixes".
 
 Never merge the pull request: merging is the user's decision.
 

@@ -42,12 +42,8 @@ Keep each check with its command and result for the pull request. When a check f
 ### 5. Changelog and pull request
 
 1. Invoke stn:changelog for `release/X.Y.Z` with the Skill tool. It writes and commits the section of the version.
-2. Push the branch: `git push -u origin release/X.Y.Z`.
-3. Open the pull request into `master`, titled `chore(release): X.Y.Z`, with the body of `${CLAUDE_SKILL_DIR}/templates/pull-request.md` written in a temporary file outside the repository:
-   - GitHub: `gh pr create --base master --head release/X.Y.Z --title <title> --body-file <file>`.
-   - GitLab: `glab mr create --source-branch release/X.Y.Z --target-branch master --title <title> --description-file <file> --yes`.
-   - Without the host's CLI, or when it is not authenticated, print the title, the address to open it (`https://github.com/<owner>/<repo>/compare/master...release/X.Y.Z?expand=1` on GitHub) and the body itself, in a fenced code block that can be copied as it is, not only the path of its file.
-4. Report the version and its reason, the changelog entries, the validation results and the pull request. Next step: the user reviews the pull request and merges it with a merge commit, then runs `/stn:release finish X.Y.Z`.
+2. Push the branch and open its pull request into `master` as `git-flow.md` says (Opening a pull request), titled `chore(release): X.Y.Z`, with the body of `${CLAUDE_SKILL_DIR}/templates/pull-request.md`.
+3. Report the version and its reason, the changelog entries, the validation results and the pull request. Next step: the user reviews the pull request and merges it with a merge commit, then runs `/stn:release finish X.Y.Z`.
 
 ## Finish
 
@@ -59,6 +55,6 @@ Run it after the pull request of a release or hotfix branch was merged into `mas
    - When it is not merged and its pull request is still open, stop: ask the user to merge it first.
    - When the pull request was squashed or rebased into `master`, which `gh pr list --head <branch> --base master --state merged --json number,mergeCommit` shows, tag its merge commit, and warn that the back-merge must come from `master`, since the branch's own commits are not on it.
 4. **The tag**: when `vX.Y.Z` already exists, locally or in `git ls-remote --tags origin`, on that commit, this step is done; on another commit, stop and tell the user. Otherwise run `git tag -a vX.Y.Z -m "vX.Y.Z" <commit>`, with `-s` when the repository signs (`releasing.md`), and push it with `git push origin vX.Y.Z`.
-5. **The back-merge**: into `develop`, or, for a hotfix, into the open `release/*` branch when there is one. When `git rev-list --count origin/<target>..origin/<branch>` is 0, it is done. When a pull request from the branch into the target is open, report it. Otherwise open one, titled `chore(release): merge X.Y.Z into <target>`, whose body says what comes back: the version bump, the changelog and the fixes. It too is merged with a merge commit. When the host reports conflicts, name the files and leave their resolution to the user, on the pull request.
+5. **The back-merge**: into `develop`, or, for a hotfix, into the open `release/*` branch when there is one. When `git rev-list --count origin/<target>..origin/<branch>` is 0, it is done. When a pull request from the branch into the target is open, report it. Otherwise open one as `git-flow.md` says, titled `chore(release): merge X.Y.Z into <target>`, whose body says what comes back: the version bump, the changelog and the fixes. It too is merged with a merge commit. When the host reports conflicts, name the files and leave their resolution to the user, on the pull request.
 6. **The release notes**: when the project already publishes releases on its host (`gh release list --limit 1` shows one), or the user asks, publish this one with the version's section of `CHANGELOG.md`, written to a temporary file: `gh release create vX.Y.Z --verify-tag --title vX.Y.Z --notes-file <file>`. Otherwise, mention that it can be done.
 7. **Report** the tag and its commit, the back-merge pull request and the published release. Delete the release or hotfix branch only if the user asks, once the back-merge is merged.
