@@ -12,9 +12,10 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "plugins", "stn", "bin", "stn-feature")
 
-# Isolate git from the configuration of the machine: no signing, no hooks, a fixed identity.
+# Isolate git from the machine and from the repository that runs the tests: none of its GIT_ variables,
+# such as the GIT_DIR and GIT_INDEX_FILE that a git hook sets, no configuration, no signing, a fixed identity.
 ENV = {
-    **os.environ,
+    **{name: value for name, value in os.environ.items() if not name.startswith("GIT_")},
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_CONFIG_NOSYSTEM": "1",
     "GIT_AUTHOR_NAME": "Test",
