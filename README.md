@@ -47,12 +47,14 @@ idea ─▶ /stn:discuss ─▶ docs/raw/<slug>.md ─▶ /stn:specify ─▶ do
                                                                         │
                                           feature/NNN-<slug> ─▶ pull request into develop
 
-develop ─▶ /stn:fix      ─▶ fix/<slug>                          ─▶ pull request into develop
-develop ─▶ /stn:release  ─▶ release/X.Y.Z  (+ /stn:changelog)   ─▶ pull request into master
-master  ─▶ /stn:hotfix   ─▶ hotfix/<slug>                       ─▶ pull request into master
+develop ─▶ /stn:fix      ─▶ fix/<slug>     ─▶ /stn:close           ─▶ pull request into develop
+develop ─▶ /stn:release  ─▶ release/X.Y.Z  (+ /stn:changelog)    ─▶ pull request into master ─▶ /stn:release finish
+master  ─▶ /stn:hotfix   ─▶ hotfix/<slug>  ─▶ /stn:close           ─▶ pull request into master ─▶ /stn:release finish
 ```
 
 `/stn:craft` runs the whole sequence without stopping, records the last step it completed, and picks up from there after any interruption. Implement, test and build run once per [layer](plugins/stn/references/layers-and-gates.md): local first, then remote when the feature needs infrastructure services; the review closes the quality layer.
+
+A fix reopens the feature whose behavior it corrects, records there what was wrong, how it was fixed and why, and passes the same gates. Once a release or hotfix pull request is merged, `/stn:release finish` tags the version on `master` and opens the back-merge into `develop`.
 
 ## Skills
 
@@ -69,12 +71,12 @@ master  ─▶ /stn:hotfix   ─▶ hotfix/<slug>                       ─▶ p
 | `/stn:test <feature>` | Run the tests, enforce the coverage thresholds, test concurrency | available |
 | `/stn:build <feature>` | Validate the build: local checks, then CI and infrastructure for the remote layer | available |
 | `/stn:review <feature>` | Code, performance and security review, each by an independent reviewer; every finding is fixed | available |
-| `/stn:close <feature>` | Archive the feature, push the branch and open the pull request | planned |
+| `/stn:close [feature]` | Archive a finished feature or fix, push the branch and open the pull request | available |
 | `/stn:craft <feature or description>` | Run the whole workflow, resumable | planned |
-| `/stn:fix <bug>` | Regular bug fix on `fix/<slug>`, from `develop` | planned |
-| `/stn:hotfix <bug>` | Urgent fix on `hotfix/<slug>`, from `master` | planned |
-| `/stn:release [version]` | Cut `release/X.Y.Z` from `develop` and open its pull requests | proposed |
-| `/stn:changelog [branch]` | Update `CHANGELOG.md` with exactly the changes in a release branch | planned |
+| `/stn:fix <bug>` | Regular bug fix on `fix/<slug>`, from `develop`, recorded in the feature it corrects | available |
+| `/stn:hotfix <bug>` | Urgent fix of the released version on `hotfix/<slug>`, from `master`, as a patch release | available |
+| `/stn:release [version \| finish]` | Cut `release/X.Y.Z` from `develop` and open its pull request; `finish` tags it and opens the back-merge | available |
+| `/stn:changelog [branch]` | Update `CHANGELOG.md` with exactly the changes in a release branch | available |
 | `/stn:new-rule <rule>` | Add a project rule (`PATTERNS.md`) or a global rule | planned |
 | `/stn:scan <behavior>` | Find where the code does something, or confirm that it does not | planned |
 | `/stn:explain <code reference>` | Explain a piece of code, and why it is the way it is | planned |
@@ -99,6 +101,8 @@ A project's own skills take precedence over the packs: see [language adapters](p
 - [Project layout](plugins/stn/references/project-layout.md): folders, names, feature lifecycle.
 - [Git flow](plugins/stn/references/git-flow.md): branches, commits, pull requests, versions.
 - [Layers and gates](plugins/stn/references/layers-and-gates.md): local, remote and quality layers; coverage.
+- [Fixes](plugins/stn/references/fixes.md): how a fix reopens its feature and records what was wrong, how it was fixed and why.
+- [Releasing](plugins/stn/references/releasing.md): versions, version files, the changelog and tags.
 - [tasks.json](plugins/stn/references/tasks-json.md): the task breakdown format, with its [schema](plugins/stn/schemas/tasks.schema.json) and an [example](plugins/stn/schemas/tasks.example.json).
 - [Language adapters](plugins/stn/references/adapters.md): how the core delegates stack-specific work.
 
@@ -109,7 +113,7 @@ A project's own skills take precedence over the packs: see [language adapters](p
 3. **Refinement and planning**: `specify`, `classify`, `open`, `plan`. *(done)*
 4. **Execution and quality**: `implement`, `test`, `build`, `review`. *(done)*
 5. **Language packs**: `stn-go`, `stn-python`, `stn-jvm`, `stn-ts`. *(done)*
-6. **Delivery**: `close`, `fix`, `hotfix`, `release`, `changelog`.
+6. **Delivery**: `close`, `fix`, `hotfix`, `release`, `changelog`. *(done)*
 7. **Orchestration**: `craft`, `status`.
 8. **Knowledge and rules**: `scan`, `explain`, `document`, `new-rule`, `init`.
 
