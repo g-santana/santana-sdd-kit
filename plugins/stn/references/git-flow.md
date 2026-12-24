@@ -48,7 +48,7 @@ Messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1
 - `type`: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`, `style` or `revert`.
 - A breaking change has `!` after the type or scope and a `BREAKING CHANGE:` footer.
 - Feature documentation (`features/wip/<id>/`) goes in the commit of the code it describes, or in a `docs(<id>): ...` commit at a natural checkpoint.
-- Stage files by name and read the staged diff before committing. Never commit secrets, credentials, `docs/raw/` or `.stn/`.
+- Before committing, check the branch you are on (`git branch --show-current`): nothing is committed directly on `master` or `develop`, except the first commit of a new repository (stn:init). Stage files by name and read the staged diff before committing. Never commit secrets, credentials, `docs/raw/` or `.stn/`.
 - Sign commits whenever the repository signs them (`commit.gpgsign`) or requires signed commits, and never bypass signing (`--no-gpg-sign`). If signing fails, or a repository that requires signatures has no signing key configured, stop and tell the user instead of committing unsigned.
 - Never rewrite history that was already pushed.
 
