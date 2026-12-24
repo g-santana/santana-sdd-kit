@@ -355,6 +355,10 @@ class StnCraftTest(unittest.TestCase):
         project.commit("feat: deliver something")
         project.git("switch", "-q", "develop")
         project.git("branch", "-q", "fix/merged")
+        project.git("switch", "-q", "-c", "chore/docs-billing")
+        project.write("features/billing/README.md", "# Billing\n")
+        project.commit("docs(billing): document the existing feature")
+        project.git("switch", "-q", "develop")
         project.git("switch", "-q", "-c", "release/0.3.0")
         project.git("push", "-q", "origin", "release/0.3.0")
         project.git("switch", "-q", "develop")
@@ -379,6 +383,7 @@ class StnCraftTest(unittest.TestCase):
             "  workflow: no stn:craft state",
             "",
             "Branches not merged into their base, besides those of the features in progress:",
+            "- chore/docs-billing, into develop",
             "- feature/delivered, into develop",
             "- origin/release/0.3.0, into master",
             "",

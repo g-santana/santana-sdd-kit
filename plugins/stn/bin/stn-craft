@@ -38,7 +38,8 @@ PERSPECTIVES = (("Code review", "code"), ("Performance review", "performance"), 
 WIP_REFS = ("refs/heads/feature", "refs/heads/fix", "refs/heads/hotfix",
             "refs/remotes/origin/feature", "refs/remotes/origin/fix", "refs/remotes/origin/hotfix")
 # The branches of each base, as references/git-flow.md says.
-BASE_REFS = (("develop", ("refs/heads/feature", "refs/heads/fix", "refs/remotes/origin/feature", "refs/remotes/origin/fix")),
+BASE_REFS = (("develop", ("refs/heads/feature", "refs/heads/fix", "refs/heads/chore",
+                           "refs/remotes/origin/feature", "refs/remotes/origin/fix", "refs/remotes/origin/chore")),
              ("master", ("refs/heads/release", "refs/heads/hotfix", "refs/remotes/origin/release", "refs/remotes/origin/hotfix")))
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
 

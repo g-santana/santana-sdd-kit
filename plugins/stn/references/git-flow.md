@@ -8,12 +8,14 @@
 | `develop` | `master` | | integration: finished features and fixes |
 | `feature/<id>` | `develop` | `develop` | stn:open |
 | `fix/<slug>` | `develop` | `develop` | stn:fix |
+| `chore/<slug>` | `develop` | `develop` | stn:document, stn:init, stn:new-rule |
 | `release/X.Y.Z` | `develop` | `master`, then back into `develop` | stn:release |
 | `hotfix/<slug>` | `master` | `master`, then back into `develop`, or into the open `release/*` branch if there is one | stn:hotfix |
 
 - Nothing is committed directly to `master` or `develop`: every change reaches them through a pull request.
+- A change that is neither a feature nor a fix goes on a `chore/<slug>` branch, such as the documents of existing code, the setup of the project for `stn`, or a project rule.
 - What is merged into `develop` reaches `master` only through a release branch. Only hotfixes go to `master` without one.
-- The **base** of a branch is the branch its pull request goes into: `develop` for `feature/*` and `fix/*`, `master` for `release/*` and `hotfix/*`: `stn-feature base` prints it for the current branch. Compare a branch with `origin/<base>` (`git diff origin/<base>...HEAD`), or with the local base when there is no remote.
+- The **base** of a branch is the branch its pull request goes into: `develop` for `feature/*`, `fix/*` and `chore/*`, `master` for `release/*` and `hotfix/*`: `stn-feature base` prints it for the current branch. Compare a branch with `origin/<base>` (`git diff origin/<base>...HEAD`), or with the local base when there is no remote.
 
 ## Branch names
 
@@ -54,7 +56,7 @@ Messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1
 
 | Branch | Pull requests into | After the merge |
 |---|---|---|
-| `feature/*`, `fix/*` | `develop` | |
+| `feature/*`, `fix/*`, `chore/*` | `develop` | |
 | `release/X.Y.Z` | `master` | stn:release finish tags `vX.Y.Z` on `master` and opens the back-merge into `develop` |
 | `hotfix/*` | `master` | stn:release finish tags the new patch version on `master` and opens the back-merge into `develop`, or into the open `release/*` branch |
 

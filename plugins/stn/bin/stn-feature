@@ -17,7 +17,7 @@ import sys
 
 NUMBERED = re.compile(r"([0-9]{3})-[a-z0-9]+(?:-[a-z0-9]+)*")
 # The branch each kind of branch merges into, as references/git-flow.md says.
-BASES = (("feature/", "develop"), ("fix/", "develop"), ("release/", "master"), ("hotfix/", "master"))
+BASES = (("feature/", "develop"), ("fix/", "develop"), ("chore/", "develop"), ("release/", "master"), ("hotfix/", "master"))
 FEATURE_BRANCH = re.compile(r"(?:^|/)feature/([0-9]{3})-")
 
 

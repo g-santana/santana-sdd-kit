@@ -119,6 +119,7 @@ class StnFeatureTest(unittest.TestCase):
         cases = {
             "feature/004-search": "develop",
             "fix/login-timeout": "develop",
+            "chore/docs-billing": "develop",
             "release/1.4.0": "master",
             "hotfix/cart-total": "master",
         }
