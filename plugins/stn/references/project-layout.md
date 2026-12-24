@@ -22,7 +22,7 @@ The files and folders `stn` skills read and write in a project. Paths are relati
 │   └── <slug>/                    existing feature, documented after the fact
 └── .stn/                          local only, not versioned
     └── state/
-        └── <feature-id>.md        stn:craft workflow state
+        └── <feature-id>.md        stn:craft workflow state, named by the slug until stn:open gives the id
 ```
 
 ## What is versioned
@@ -34,7 +34,7 @@ The files and folders `stn` skills read and write in a project. Paths are relati
 | `docs/raw/` | **no** | stn:discuss, stn:research |
 | `docs/refined/` | yes | stn:specify |
 | `features/` | yes | stn:open, stn:plan, stn:implement, stn:test, stn:build, stn:review, stn:close, stn:fix, stn:hotfix, stn:document |
-| `.stn/` | **no** | stn:craft |
+| `.stn/` | **no** | stn:craft, through `stn-craft`; stn:close deletes the state of the feature it closes |
 
 Before writing to a local-only path, check that the project's `.gitignore` has these lines, and add them if they are missing:
 
