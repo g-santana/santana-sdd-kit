@@ -15,7 +15,7 @@ One fix belongs to one feature: the one whose documented behavior the bug breaks
 
 A feature still in progress (`features/wip/<id>/` on its `feature/<id>` branch) has not been merged: a bug in it is part of that work. Fix it on the feature branch, as a task of the feature, instead of on a fix branch.
 
-**Code without feature documents.** On the fix branch, create `features/wip/<slug>/`, a documented feature without a number (`project-layout.md`), with the five documents from `${CLAUDE_PLUGIN_ROOT}/skills/plan/templates/`. Limit them to the capability the bug is in, and describe what the code does today, checked in the code: its rules and edge cases in the functional spec, and its components and paths in the technical spec. In `tasks.json`, a first task, already completed, records the documentation and references every story and criterion of the spec. Commit the documents before the fix: `docs(<slug>): document the existing feature`.
+**Code without feature documents.** On the fix branch, document the capability the bug is in as `documenting.md` says, in `features/wip/<slug>/`, with the README status line `in progress on <branch>`. Commit the documents before the fix, then change them for the fix from step 3 below.
 
 ## Reopening on a fix branch
 
