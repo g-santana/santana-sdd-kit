@@ -8,6 +8,10 @@ Every `stn` skill follows these principles. Skills link here instead of restatin
 - Reply to the user in the language they write in.
 - Write every artifact in English: code, identifiers, comments, specs, task files, documentation, commit messages, branch names, pull request text and changelog entries. When Portuguese input becomes an artifact, translate it. Keep product names and domain terms that have no good English equivalent, and ask once if unsure.
 
+## Formatting
+
+Format the Markdown documents you write as the project formats its own. When the project's formatter covers them, as Prettier does for the `.md` files it does not ignore, run it on them through the project's own runner (`adapters.md`, Tools) before committing them, so that the project's format check keeps passing.
+
 ## Precedence
 
 When two instructions conflict, the more specific one wins:
