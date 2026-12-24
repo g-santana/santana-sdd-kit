@@ -33,7 +33,7 @@ The files and folders `stn` skills read and write in a project. Paths are relati
 | `CHANGELOG.md` | yes | stn:changelog, in the format of `releasing.md` |
 | `docs/raw/` | **no** | stn:discuss, stn:research |
 | `docs/refined/` | yes | stn:specify |
-| `features/` | yes | stn:open, stn:plan, stn:implement, stn:test, stn:build, stn:review, stn:close, stn:document |
+| `features/` | yes | stn:open, stn:plan, stn:implement, stn:test, stn:build, stn:review, stn:close, stn:fix, stn:hotfix, stn:document |
 | `.stn/` | **no** | stn:craft |
 
 Before writing to a local-only path, check that the project's `.gitignore` has these lines, and add them if they are missing:
@@ -57,12 +57,14 @@ docs/raw/
 ## Feature lifecycle
 
 ```text
-new feature        stn:open    creates   features/wip/NNN-<slug>/
-existing feature   stn:open    moves     features/<id>/       → features/wip/<id>/
-finished feature   stn:close   moves     features/wip/<id>/   → features/<id>/
+new feature        stn:open     creates   features/wip/NNN-<slug>/
+existing feature   stn:open     moves     features/<id>/       → features/wip/<id>/
+fixed feature      stn:fix      moves     features/<id>/       → features/wip/<id>/
+                   stn:hotfix
+finished feature   stn:close    moves     features/wip/<id>/   → features/<id>/
 ```
 
-Move a feature folder with `git mv` when it is tracked, so its history follows it.
+Move a feature folder with `git mv` when it is tracked, so its history follows it. A fix reopens the feature on its `fix/*` or `hotfix/*` branch instead of a `feature/*` one (`fixes.md`).
 
 ## Feature folder
 
@@ -72,4 +74,4 @@ Move a feature folder with `git mv` when it is tracked, so its history follows i
 | `technical-spec.md` | executive summary, architecture overview, affected infrastructure (new or existing), design decisions, data model changes, component changes, tests, security and performance impact, metrics added, changed or removed | stn:plan |
 | `tasks.json` | task breakdown (`tasks-json.md`) | stn:plan; kept current by the execution steps |
 | `progress.md` | tasks done and remaining; for each task, the files changed, the gate evidence and what was learned | stn:plan; every execution step |
-| `README.md` | what was implemented, before and after, affected files, affected metrics, key design decisions, current test coverage, review results and warnings | stn:open (a placeholder), stn:plan; stn:implement, stn:test, stn:review, stn:close |
+| `README.md` | what was implemented, before and after, affected files, affected metrics, key design decisions, current test coverage, review results and warnings; the fixes made after the feature closed, each with what was wrong, how it was fixed and why (`fixes.md`) | stn:open (a placeholder), stn:plan; stn:implement, stn:test, stn:review, stn:close; stn:fix, stn:hotfix |

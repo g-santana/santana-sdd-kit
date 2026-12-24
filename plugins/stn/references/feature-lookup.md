@@ -16,7 +16,7 @@ The same feature can be at several stages at once, for example discussed, refine
 
 ## Steps
 
-When the user gives no reference, use the feature of the current branch: `feature/<name>` belongs to the folder in `features/wip/` whose name `<name>` starts with, such as `features/wip/007-session-refresh/` for `feature/007-session-refresh-ttl`. On any other branch, ask.
+When the user gives no reference, use the feature of the current branch: `feature/<name>` belongs to the folder in `features/wip/` whose name `<name>` starts with, such as `features/wip/007-session-refresh/` for `feature/007-session-refresh-ttl`. On a `fix/*` or `hotfix/*` branch, it is the feature the fix reopened, the folder in `features/wip/` (`fixes.md`). On any other branch, ask.
 
 Otherwise, start with `stn-feature list`: it prints every feature document of the project with its stage, name, title and path.
 
