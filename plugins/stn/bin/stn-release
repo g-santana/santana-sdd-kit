@@ -1,0 +1,600 @@
+#!/usr/bin/env python3
+"""Compute the next version of a project, list the changes of a release and write its changelog.
+
+usage:
+  stn-release next [BASE] [HEAD] [--bump LEVEL] [--initial VERSION]
+  stn-release changes [BASE] [HEAD]
+  stn-release changelog VERSION BODY [--file FILE] [--date DATE]
+  stn-release merged BRANCH [INTO]
+
+next       the next version: one more than the last vX.Y.Z tag merged into BASE,
+           major for a breaking change in BASE..HEAD (minor while the version is
+           0.y.z), minor for a feat, patch for anything else. LEVEL (major, minor
+           or patch) sets it instead. With no tag yet, it is VERSION, 0.1.0 by
+           default. The version goes to standard output, the reason to standard
+           error.
+changes    the changes in BASE..HEAD, one per pull request or commit, grouped
+           into the sections of a Keep a Changelog entry, and the next version
+changelog  write BODY, a Markdown file of ### sections, as the section of VERSION
+           in FILE (CHANGELOG.md at the project root by default), dated DATE
+           (today by default): in version order, or in place of the section
+           VERSION already has, with its link when origin is on GitHub or GitLab
+merged     the commit of INTO that brought BRANCH in: its merge commit, or the
+           head of BRANCH when it was fast-forwarded
+
+BASE and INTO are origin/master by default, or master without a remote, and
+HEAD is the current commit. Commit messages are read as Conventional Commits.
+The rules are in references/releasing.md. Run it anywhere inside the project.
+
+Exit status: 0 on success; 1 when there is nothing to release, BRANCH is not
+merged, or BODY or FILE cannot be used; 2 when the command line or a revision
+is wrong.
+"""
+
+import argparse
+import datetime
+import os
+import re
+import subprocess
+import sys
+
+TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
+VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+SUBJECT = re.compile(r"(?P<type>[A-Za-z]+)(?:\((?P<scope>[^()]*)\))?(?P<breaking>!)?: +(?P<summary>\S.*)")
+BREAKING = re.compile(r"BREAKING[ -]CHANGE: *(?P<note>.*)")
+FOOTER = re.compile(r"(?:BREAKING[ -]CHANGE|[A-Za-z][A-Za-z-]*)(?:: | #)")
+SQUASHED = re.compile(r"(?P<subject>.*\S) \((?P<number>#\d+)\)")
+REVERTS = re.compile(r"This reverts commit (?P<hash>[0-9a-f]{7,40})")
+REFS = re.compile(r"^Refs: *(?P<hash>[0-9a-f]{7,40})\b", re.MULTILINE)
+MERGES = (
+    re.compile(r"Merge pull request (?P<number>#\d+) from [^/\s]+/(?P<branch>\S+)"),  # GitHub
+    re.compile(r"Merged in (?P<branch>\S+) \(pull request (?P<number>#\d+)\)"),  # Bitbucket
+    re.compile(r"Merge (?:remote-tracking )?branch '(?:origin/)?(?P<branch>[^']+)'.*"),  # git, GitLab
+)
+GITLAB_REQUEST = re.compile(r"See merge request \S*?(?P<number>!\d+)")
+HEADING = re.compile(r"## \[(?P<name>[^\]]+)\](?P<rest>.*)")
+DATED = re.compile(r" - \d{4}-\d{2}-\d{2}(?: \[YANKED\])?")
+LINK = re.compile(r"\[(?P<label>[^\]]+)\]: *(?P<url>\S+) *")
+
+SECTIONS = ("Added", "Changed", "Deprecated", "Removed", "Fixed", "Security")
+SECTION_OF = {"feat": "Added", "fix": "Fixed", "perf": "Changed"}
+INTERNAL = ("refactor", "test", "docs", "build", "ci", "chore", "style")
+RANK = ("feat", "fix", "perf", "revert", *INTERNAL)
+LEFT_OUT = ("Reverted", "Released")
+GROUPS = (
+    ("Added", ""),
+    ("Changed", ""),
+    ("Fixed", ""),
+    ("Unclassified", "not Conventional Commits, or of no known type: decide each one"),
+    ("Internal", "left out of the changelog unless its users see the change"),
+    ("Reverted", "reverted within the range: left out"),
+    ("Released", "already on {base} as the same patch: left out"),
+)
+PREAMBLE = """# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+"""
+
+
+class Failure(Exception):
+    """An error to report, with the exit status to end with."""
+
+    def __init__(self, message, status=1):
+        super().__init__(message)
+        self.status = status
+
+
+def git(*args, check=True):
+    """The output of a git command. When it fails: None, or a Failure when check is set."""
+    try:
+        result = subprocess.run(["git", "-c", "log.showSignature=false", *args], capture_output=True, text=True)
+    except OSError as error:
+        raise Failure(f"cannot run git: {error.strerror}", 2)
+    if result.returncode != 0:
+        if not check:
+            return None
+        lines = result.stderr.strip().splitlines()
+        raise Failure(f"git {args[0]}: {lines[-1] if lines else 'failed'}", 2)
+    return result.stdout
+
+
+def resolve(ref):
+    found = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False)
+    if not found:
+        raise Failure(f"unknown revision: {ref}", 2)
+    return found.strip()
+
+
+def is_ancestor(commit, descendant):
+    return git("merge-base", "--is-ancestor", commit, descendant, check=False) is not None
+
+
+def default_base():
+    for ref in ("origin/master", "master"):
+        if git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False):
+            return ref
+    raise Failure("neither origin/master nor master exists: give the branch to compare with", 2)
+
+
+def project_root():
+    top = git("rev-parse", "--show-toplevel", check=False)
+    return top.strip() if top else os.getcwd()
+
+
+def display(path):
+    relative = os.path.relpath(path)
+    return path if relative.startswith(os.pardir) else relative
+
+
+def plural(count, noun):
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
+def text_of(version):
+    return ".".join(str(part) for part in version)
+
+
+def trim(lines):
+    """The lines without the blank lines at their start and end."""
+    start, end = 0, len(lines)
+    while start < end and not lines[start].strip():
+        start += 1
+    while end > start and not lines[end - 1].strip():
+        end -= 1
+    return [line.rstrip() for line in lines[start:end]]
+
+
+def parse(subject):
+    """The type, scope, summary and breaking mark of a subject; the type is None
+    when the subject does not follow Conventional Commits."""
+    subject = subject.strip()
+    match = SUBJECT.fullmatch(subject)
+    if match:
+        kind = match.group("type").lower()
+        return kind, match.group("scope") or None, match.group("summary"), bool(match.group("breaking"))
+    if subject.startswith('Revert "'):
+        return "revert", None, subject, False
+    return None, None, subject, False
+
+
+def breaking_notes(body):
+    """The text of each BREAKING CHANGE footer of a message body."""
+    notes = []
+    lines = body.splitlines()
+    for index, line in enumerate(lines):
+        match = BREAKING.match(line)
+        if match:
+            parts = [match.group("note").strip()]
+            for following in lines[index + 1:]:
+                if not following.strip() or FOOTER.match(following):
+                    break
+                parts.append(following.strip())
+            notes.append(" ".join(part for part in parts if part))
+    return notes
+
+
+class Commit:
+    def __init__(self, full, short, parents, subject, body):
+        self.full, self.short, self.parents, self.subject, self.body = full, short, parents, subject, body
+        self.type, self.scope, self.summary, self.breaking = parse(subject)
+        self.notes = breaking_notes(body)
+        self.breaking = self.breaking or bool(self.notes)
+        match = REVERTS.search(body) or (REFS.search(body) if self.type == "revert" else None)
+        self.reverts = match.group("hash") if match else None
+        self.left_out = None  # "Reverted" or "Released"
+
+
+FIELDS = "%H%x1f%h%x1f%P%x1f%s%x1f%b%x1e"
+
+
+def commits(*args):
+    found = []
+    for record in git("log", f"--format={FIELDS}", *args).split("\x1e"):
+        record = record.lstrip("\n")
+        if record.strip():
+            full, short, parents, subject, body = record.split("\x1f", 4)
+            found.append(Commit(full, short, parents.split(), subject, body.strip()))
+    return found
+
+
+class Unit:
+    """One change of a release: a pull request, or a commit."""
+
+    def __init__(self, commits, number=None, branch=None, title=None):
+        self.commits, self.number, self.branch, self.title = commits, number, branch, title
+        self.group, self.type, self.heading, self.breaking, self.notes = None, None, title, False, []
+
+    def settle(self):
+        live = [commit for commit in self.commits if not commit.left_out]
+        if not live:
+            reverted = any(commit.left_out == "Reverted" for commit in self.commits)
+            self.group = "Reverted" if reverted else "Released"
+            self.heading = self.title or self.commits[-1].subject
+            return
+        kind = parse(self.title) if self.title else (None, None, None, False)
+        lead = min(live, key=lambda commit: RANK.index(commit.type) if commit.type in RANK else len(RANK))
+        self.notes = [note for commit in live for note in commit.notes]
+        self.breaking = kind[3] or any(commit.breaking for commit in live)
+        if kind[0]:
+            self.type, self.heading = kind[0], self.title
+        elif self.title:
+            self.type = lead.type
+            self.heading = self.title + (f" [{lead.type}, from its commits]" if lead.type else "")
+        else:
+            self.type, self.heading = lead.type, lead.subject
+        if self.breaking:
+            self.group = "Changed"
+        elif self.type in SECTION_OF:
+            self.group = SECTION_OF[self.type]
+        elif self.type in INTERNAL:
+            self.group = "Internal"
+        else:
+            self.group = "Unclassified"
+
+    def source(self):
+        parts = []
+        if self.number:
+            parts.append(f"pull request {self.number}")
+        if self.branch:
+            parts.append(f"branch {self.branch}")
+        shown = [commit.short for commit in self.commits[:8]]
+        if len(self.commits) > 8:
+            shown.append(f"and {len(self.commits) - 8} more")
+        hashes = ("commit " if len(self.commits) == 1 else "commits ") + " ".join(shown)
+        reverted = [commit.reverts[:7] for commit in self.commits if commit.reverts and not commit.left_out]
+        if reverted:
+            hashes += "; reverts " + " ".join(reverted) + ", from an earlier release"
+        return ", ".join(parts) + "; " + hashes if parts else hashes
+
+
+def merge_source(commit):
+    """The pull request number and the branch a merge commit names."""
+    for pattern in MERGES:
+        match = pattern.fullmatch(commit.subject)
+        if match:
+            number = match.groupdict().get("number")
+            if not number:
+                request = GITLAB_REQUEST.search(commit.body)
+                number = request.group("number") if request else None
+            return number, match.group("branch")
+    return None, None
+
+
+def merge_title(body):
+    """The title of the pull request in the message of its merge commit."""
+    for line in body.splitlines():
+        line = line.strip()
+        if line:
+            return None if line.startswith(("See merge request", "#")) else line
+    return None
+
+
+def read_units(base, head):
+    """The changes in base..head: one per merge commit or commit on the first-parent line of head."""
+    units = []
+    for commit in commits("--first-parent", "--reverse", f"{base}..{head}"):
+        if len(commit.parents) > 1:
+            brought = commits("--no-merges", "--reverse", commit.full, f"^{commit.parents[0]}", f"^{base}")
+            if brought:  # a merge that brings nothing new, such as a back-merge, is no change
+                number, branch = merge_source(commit)
+                units.append(Unit(brought, number, branch, merge_title(commit.body)))
+        else:
+            match = SQUASHED.fullmatch(commit.subject)
+            if match:
+                units.append(Unit([commit], match.group("number"), None, match.group("subject")))
+            else:
+                units.append(Unit([commit], title=commit.subject))
+    every = {commit.full: commit for unit in units for commit in unit.commits}
+    for commit in every.values():
+        if commit.reverts:
+            target = next((other for full, other in every.items() if full.startswith(commit.reverts)), None)
+            if target is not None and target is not commit:
+                commit.left_out = target.left_out = "Reverted"
+    distinct = set(git("log", "--cherry-pick", "--right-only", "--no-merges", "--format=%H", f"{base}...{head}").split())
+    for commit in every.values():
+        if commit.left_out is None and commit.full not in distinct:
+            commit.left_out = "Released"
+    for unit in units:
+        unit.settle()
+    return units
+
+
+def last_release(base):
+    tags = git("tag", "--merged", base, "--list", "v*").split()
+    versions = [tuple(int(part) for part in match.groups()) for match in map(TAG.fullmatch, tags) if match]
+    return max(versions, default=None)
+
+
+def bump(version, level):
+    major, minor, patch = version
+    if level == "major":
+        return major + 1, 0, 0
+    if level == "minor":
+        return major, minor + 1, 0
+    return major, minor, patch + 1
+
+
+def next_version(base, head, units, forced=None, initial="0.1.0"):
+    """The next version, the last release and the reason for the version."""
+    last = last_release(base)
+    if forced:
+        if last is None:
+            raise Failure(f"no vX.Y.Z tag is merged into {base}: there is no release to bump", 1)
+        return bump(last, forced), last, f"{forced}, as asked"
+    live = [unit for unit in units if unit.group not in LEFT_OUT]
+    if not live:
+        raise Failure(f"nothing to release: {base}..{head} has no change", 1)
+    if last is None:
+        return tuple(int(part) for part in VERSION.fullmatch(initial).groups()), None, "the first release"
+    if any(unit.breaking for unit in live):
+        level, reason = ("minor", "a breaking change while the version is 0.y.z") if last[0] == 0 else ("major", "a breaking change")
+    elif any(unit.type == "feat" for unit in live):
+        level, reason = "minor", "a feat"
+    else:
+        level, reason = "patch", "no feat and no breaking change"
+    return bump(last, level), last, f"{level}: {reason}"
+
+
+def cmd_next(base, head, forced, initial):
+    units = [] if forced else read_units(base, head)
+    version, last, reason = next_version(base, head, units, forced, initial)
+    print(text_of(version))
+    print(f"stn-release: last release {'v' + text_of(last) if last else 'none'}; {reason}", file=sys.stderr)
+    return 0
+
+
+def cmd_changes(base, head):
+    units = read_units(base, head)
+    count = sum(len(unit.commits) for unit in units)
+    print(f"Changes in {base}..{head}: {plural(len(units), 'change')} in {plural(count, 'commit')}.")
+    try:
+        version, last, reason = next_version(base, head, units)
+        print(f"Last release: {'v' + text_of(last) if last else 'none'}. Next version: {text_of(version)} ({reason}).")
+    except Failure:
+        last = last_release(base)
+        print(f"Last release: {'v' + text_of(last) if last else 'none'}. Nothing to release.")
+    for name, note in GROUPS:
+        members = [unit for unit in units if unit.group == name]
+        if members:
+            print()
+            print(f"{name}: {note.format(base=base)}" if note else name)
+            for unit in members:
+                print(f"- {'BREAKING ' if unit.breaking else ''}{unit.heading}")
+                print(f"  {unit.source()}")
+                for text in unit.notes:
+                    print(f"  BREAKING CHANGE: {text}")
+    return 0
+
+
+def read_body(path):
+    """The lines of a changelog section body, checked and normalized."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+    except OSError as error:
+        raise Failure(f"cannot read {path}: {error.strerror}", 2)
+    order, items, current = [], {}, None
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.rstrip()
+        if line.startswith("#"):
+            match = re.fullmatch(r"### (\S+)", line)
+            if not match or match.group(1) not in SECTIONS:
+                raise Failure(f"{path}:{number}: the only headings are " + ", ".join(f"### {name}" for name in SECTIONS))
+            current = match.group(1)
+            if current in items:
+                raise Failure(f"{path}:{number}: ### {current} appears twice")
+            order.append(current)
+            items[current] = []
+        elif current is None:
+            if line:
+                raise Failure(f"{path}:{number}: the body starts with a section heading, such as ### Added")
+        else:
+            items[current].append(line)
+    if not order:
+        raise Failure(f"{path}: no section, such as ### Added")
+    for name in order:
+        if not any(re.match(r"[-*] \S", line) for line in items[name]):
+            raise Failure(f"{path}: ### {name} has no entry")
+    if order != sorted(order, key=SECTIONS.index):
+        raise Failure(f"{path}: put the sections in this order: {', '.join(SECTIONS)}")
+    lines = []
+    for name in order:
+        lines += ([""] if lines else []) + [f"### {name}", "", *trim(items[name])]
+    return lines
+
+
+def parse_changelog(text, path):
+    """The preamble, the sections and the link references of a Keep a Changelog file."""
+    lines = text.splitlines()
+    end = len(lines)
+    while end and not lines[end - 1].strip():
+        end -= 1
+    start = end
+    while start and LINK.fullmatch(lines[start - 1]):
+        start -= 1
+    preamble, sections, current = [], [], None
+    for number, line in enumerate(lines[:start], 1):
+        if line.startswith("## "):
+            match = HEADING.fullmatch(line.rstrip())
+            name = match.group("name") if match else ""
+            if match and name.lower() == "unreleased" and not match.group("rest").strip():
+                key = "unreleased"
+            elif match and VERSION.fullmatch(name) and DATED.fullmatch(match.group("rest")):
+                key = tuple(int(part) for part in VERSION.fullmatch(name).groups())
+            else:
+                raise Failure(
+                    f"{path}:{number}: {line.strip()!r} is not a Keep a Changelog heading such as "
+                    "## [1.2.0] - 2026-01-31: edit the file by hand, following its own format"
+                )
+            current = [key, line.rstrip(), []]
+            sections.append(current)
+        elif current is None:
+            preamble.append(line)
+        else:
+            current[2].append(line)
+    return preamble, sections, lines[start:end]
+
+
+def web_base():
+    """The kind of host (github or gitlab) and the web address of the origin remote, or None."""
+    url = (git("remote", "get-url", "origin", check=False) or "").strip()
+    match = re.fullmatch(r"https?://(?:[^@/]+@)?(?P<host>[^/:]+)(?::\d+)?/(?P<path>.+?)(?:\.git)?/?", url) or re.fullmatch(
+        r"(?:ssh://)?(?:[^@/]+@)?(?P<host>[^/:]+)(?::\d+)?[:/](?P<path>[^/].*?)(?:\.git)?/?", url
+    )
+    if not match or "." not in match.group("host"):
+        return None
+    host = match.group("host")
+    kind = "github" if "github" in host else "gitlab" if "gitlab" in host else None
+    return (kind, f"https://{host}/{match.group('path')}") if kind else None
+
+
+def address(kind, base, version, previous):
+    separator = "/-" if kind == "gitlab" else ""
+    if previous is None:
+        return f"{base}{separator}/{'tags' if kind == 'gitlab' else 'releases/tag'}/v{version}"
+    return f"{base}{separator}/compare/v{previous}...v{version}"
+
+
+def link(refs, sections, version, key):
+    """The link references with the one of version, or None when there is no web address."""
+    host = web_base()
+    if host is None:
+        return None
+    kind, base = host
+    versions = [section[0] for section in sections if section[0] != "unreleased"]
+    lower = [other for other in versions if other < key]
+    line = f"[{version}]: {address(kind, base, version, text_of(max(lower)) if lower else None)}"
+    labels = [(LINK.fullmatch(ref).group("label"), ref) for ref in refs]
+    result = []
+    for label, ref in labels:
+        if label.lower() == "unreleased":
+            ref = f"[{label}]: {base}{'/-' if kind == 'gitlab' else ''}/compare/v{text_of(max(versions))}...HEAD"
+        result.append(ref)
+    index = next((i for i, (label, _) in enumerate(labels) if label == version), None)
+    if index is not None:
+        result[index] = line
+        return result
+    for i, (label, _) in enumerate(labels):
+        match = VERSION.fullmatch(label)
+        if match and tuple(int(part) for part in match.groups()) < key:
+            return result[:i] + [line] + result[i:]
+    return result + [line]
+
+
+def render(preamble, sections, refs):
+    out = trim(preamble)
+    for _, heading, lines in sections:
+        body = trim(lines)
+        out += ([""] if out else []) + [heading] + ([""] + body if body else [])
+    if refs:
+        out += [""] + refs
+    return "\n".join(out) + "\n"
+
+
+def cmd_changelog(version, body_path, path, date):
+    if not VERSION.fullmatch(version):
+        raise Failure(f"not a version: {version}: give it as X.Y.Z", 2)
+    if date is None:
+        date = datetime.date.today().isoformat()
+    elif not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        raise Failure(f"not a date: {date}: give it as YYYY-MM-DD", 2)
+    body = read_body(body_path)
+    path = path or os.path.join(project_root(), "CHANGELOG.md")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            text, new = handle.read(), False
+    except FileNotFoundError:
+        text, new = PREAMBLE, True
+    except OSError as error:
+        raise Failure(f"cannot read {path}: {error.strerror}", 2)
+    preamble, sections, refs = parse_changelog(text, path)
+    unreleased = next((section for section in sections if section[0] == "unreleased"), None)
+    if unreleased and trim(unreleased[2]):
+        raise Failure(
+            f"{path}: [Unreleased] has entries: move the ones this release carries into the body, "
+            "remove them from [Unreleased], and run it again"
+        )
+    key = tuple(int(part) for part in VERSION.fullmatch(version).groups())
+    section = [key, f"## [{version}] - {date}", body]
+    index = next((i for i, other in enumerate(sections) if other[0] == key), None)
+    if index is not None:
+        sections[index], action = section, "replaced"
+    else:
+        index = next((i for i, other in enumerate(sections) if other[0] != "unreleased" and other[0] < key), len(sections))
+        sections.insert(index, section)
+        action = "added"
+    note = None
+    if new or refs:
+        linked = link(refs, sections, version, key)
+        if linked is None:
+            note = f"no link for {version}: origin is not on GitHub or GitLab"
+        else:
+            refs = linked
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(render(preamble, sections, refs))
+    print(f"{display(path)}: {action} {version}")
+    if note:
+        print(f"stn-release: {note}", file=sys.stderr)
+    return 0
+
+
+def cmd_merged(branch, into):
+    head, target = resolve(branch), resolve(into)
+    if not is_ancestor(head, target):
+        raise Failure(f"{branch} is not merged into {into}", 1)
+    chain = git("rev-list", "--first-parent", target).split()
+    low, high = 0, len(chain) - 1  # head is an ancestor of chain[low]; the chain runs from the newest commit
+    while low < high:
+        middle = (low + high + 1) // 2
+        if is_ancestor(head, chain[middle]):
+            low = middle
+        else:
+            high = middle - 1
+    print(chain[low])
+    subject = git("log", "-1", "--format=%h %s", chain[low]).strip()
+    print(f"stn-release: {branch} came into {into} with {subject}", file=sys.stderr)
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="stn-release", description="Versions, changes and changelog of a release.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name, text in (("next", "the next version"), ("changes", "the changes of a release, grouped for its changelog")):
+        command = commands.add_parser(name, help=text)
+        command.add_argument("base", nargs="?", help="the last release: origin/master by default")
+        command.add_argument("head", nargs="?", default="HEAD", help="the release: the current commit by default")
+        if name == "next":
+            command.add_argument("--bump", choices=("major", "minor", "patch"), help="the level to bump")
+            command.add_argument("--initial", default="0.1.0", help="the first version, when there is no tag yet")
+    changelog = commands.add_parser("changelog", help="write the changelog section of a version")
+    changelog.add_argument("version", help="X.Y.Z")
+    changelog.add_argument("body", help="a Markdown file of ### sections")
+    changelog.add_argument("--file", help="the changelog: CHANGELOG.md at the project root by default")
+    changelog.add_argument("--date", help="YYYY-MM-DD: today by default")
+    merged = commands.add_parser("merged", help="the commit that brought a branch into another")
+    merged.add_argument("branch", help="such as origin/release/1.4.0")
+    merged.add_argument("into", nargs="?", help="origin/master by default")
+    args = parser.parse_args()
+    try:
+        if args.command in ("next", "changes"):
+            base = args.base or default_base()
+            resolve(base)
+            resolve(args.head)
+            if args.command == "next":
+                if not VERSION.fullmatch(args.initial):
+                    raise Failure(f"not a version: {args.initial}: give it as X.Y.Z", 2)
+                return cmd_next(base, args.head, args.bump, args.initial)
+            return cmd_changes(base, args.head)
+        if args.command == "changelog":
+            return cmd_changelog(args.version, args.body, args.file, args.date)
+        return cmd_merged(args.branch, args.into or default_base())
+    except Failure as failure:
+        print(f"stn-release: {failure}", file=sys.stderr)
+        return failure.status
+
+
+if __name__ == "__main__":
+    sys.exit(main())
