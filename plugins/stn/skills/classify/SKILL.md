@@ -15,19 +15,17 @@ You are classifying this feature for a workflow that will either open a new feat
 
 ## 1. Understand the feature
 
-Read what the reference points to: a refined folder (`docs/refined/<slug>/`, starting with `epic.md`), a discussion document, or a plain description. Write down its core capability in one sentence, and its key terms: domain nouns, actions, entities, endpoints, events, screens and commands. Translate Portuguese terms into English, since the code and the documents are in English, and add synonyms.
+Read what the reference points to: a refined folder (`docs/refined/<slug>/`, starting with `epic.md`), a discussion document, or a plain description. Write down its core capability in one sentence, and its key terms, as `${CLAUDE_PLUGIN_ROOT}/references/code-search.md` says.
 
 A document marked `kind: change` names the feature it changes. Check that claim like any other evidence.
 
 ## 2. Search for candidates
 
-- **Feature documents**: run `stn-feature list` (`${CLAUDE_PLUGIN_ROOT}/references/feature-lookup.md`), then search the key terms in `features/` and `docs/refined/`.
-- **Directory tree**: packages, modules, folders and files whose names match the key terms.
-- **Code**: the key terms and their variants (camelCase, snake_case, kebab-case, plurals) in identifiers, routes and handlers, SQL and migrations, events and topics, configuration keys, CLI commands, UI routes and test names.
+Search the feature documents, the directory tree and the code for the core capability, as `code-search.md` says.
 
 ## 3. Confirm or discard
 
-Read the code of each serious candidate until you can say whether it implements the core capability fully, partly, or only shares names or entities with it. A name match is not a feature match. Note `path:line` for each piece of evidence.
+Read the code of each serious candidate, as `code-search.md` says, until you can say whether it implements the core capability fully, partly, or only shares names or entities with it. A name match is not a feature match.
 
 ## 4. Score
 
