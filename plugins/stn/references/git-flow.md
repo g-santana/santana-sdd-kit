@@ -55,15 +55,14 @@ Messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1
 | Branch | Pull requests into | After the merge |
 |---|---|---|
 | `feature/*`, `fix/*` | `develop` | |
-| `release/X.Y.Z` | `master`, plus a back-merge into `develop` | tag `vX.Y.Z` on `master` |
-| `hotfix/*` | `master`, plus a back-merge into `develop` (or into the open `release/*` branch) | tag the new patch version on `master` |
+| `release/X.Y.Z` | `master` | stn:release finish tags `vX.Y.Z` on `master` and opens the back-merge into `develop` |
+| `hotfix/*` | `master` | stn:release finish tags the new patch version on `master` and opens the back-merge into `develop`, or into the open `release/*` branch |
 
 - Title in Conventional Commits style. Body: summary, link to the feature README, test and coverage results, review results and risks.
 - Use the host's CLI when it is available (`gh` for GitHub, `glab` for GitLab). Otherwise print the title, the body and the compare URL so the user can open the pull request.
+- Merge `release/*` and `hotfix/*` pull requests with a merge commit, never by squashing or rebasing: the tag, the back-merge and the changelog of the next release rely on `master` holding the branch's own commits. Feature and fix pull requests can be merged as the project prefers.
 - `stn` never merges a pull request: merging is a human decision.
 
 ## Versions and tags
 
-- [Semantic Versioning](https://semver.org/spec/v2.0.0.html): `MAJOR.MINOR.PATCH`.
-- The next version follows from the commits since the last tag: a breaking change bumps MAJOR (MINOR while the version is `0.y.z`), a `feat` bumps MINOR, and anything else bumps PATCH. The user can override it.
-- Tags are annotated, named `vX.Y.Z`, and placed on `master`.
+Versions, the files that hold them, the changelog and the tags are in `releasing.md`.

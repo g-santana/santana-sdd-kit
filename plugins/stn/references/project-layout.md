@@ -29,8 +29,8 @@ The files and folders `stn` skills read and write in a project. Paths are relati
 
 | Path | Versioned | Written by |
 |---|---|---|
-| `PATTERNS.md` | yes | stn:init, stn:new-rule |
-| `CHANGELOG.md` | yes | stn:changelog |
+| `PATTERNS.md` | yes | stn:init, stn:new-rule; its `Release` section, stn:release (`releasing.md`) |
+| `CHANGELOG.md` | yes | stn:changelog, in the format of `releasing.md` |
 | `docs/raw/` | **no** | stn:discuss, stn:research |
 | `docs/refined/` | yes | stn:specify |
 | `features/` | yes | stn:open, stn:plan, stn:implement, stn:test, stn:build, stn:review, stn:close, stn:document |
