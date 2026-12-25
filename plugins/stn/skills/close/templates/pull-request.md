@@ -10,6 +10,18 @@ Documents: `features/<id>/`, starting with its [README](<address of features/<id
 |---|---|---|
 | <aspect> | <before> | <after> |
 
+## Implementation
+
+<What was built, component by component: the main changes and the files they are in, from the affected files of the README, using the tasks in tasks.json to tell what each change does. For a fix or a hotfix: what the fix changed in the code, and the tests that cover it.>
+
+<For a feature, from its technical spec:>
+
+Key design decisions:
+
+- DD-<n>: <decision>, because <reason>.
+
+<The metrics added, changed or removed, or none.>
+
 ## Tests
 
 | Component | Tests run | New tests | Failed | Skipped | Changed files | Whole component | Race check |

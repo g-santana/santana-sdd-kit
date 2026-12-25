@@ -60,7 +60,7 @@ Messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1
 | `release/X.Y.Z` | `master` | stn:release finish tags `vX.Y.Z` on `master` and opens the back-merge into `develop` |
 | `hotfix/*` | `master` | stn:release finish tags the new patch version on `master` and opens the back-merge into `develop`, or into the open `release/*` branch |
 
-- Title in Conventional Commits style, at most 72 characters. Body: summary, link to the feature README, test and coverage results, review results and risks, as far as they apply to the change.
+- Title in Conventional Commits style, at most 72 characters. Body: summary, what was implemented, link to the feature README, test and coverage results, review results and risks, as far as they apply to the change.
 - Merge `release/*` and `hotfix/*` pull requests with a merge commit, never by squashing or rebasing: the tag, the back-merge and the changelog of the next release rely on `master` holding the branch's own commits. Feature and fix pull requests can be merged as the project prefers.
 - `stn` never merges a pull request: merging is a human decision.
 

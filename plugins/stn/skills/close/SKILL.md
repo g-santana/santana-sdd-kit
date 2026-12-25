@@ -35,7 +35,7 @@ Follow `${CLAUDE_PLUGIN_ROOT}/references/principles.md`, `${CLAUDE_PLUGIN_ROOT}/
 Push the branch and open its pull request into the base as `git-flow.md` says (Opening a pull request), or update the one the branch already has, such as the draft stn:build opens for a layer 2 pipeline:
 
 - The title, in Conventional Commits style and at most 72 characters: `feat(<scope>): <what the feature delivers>` for a feature, and `fix(<scope>): <what was fixed>` for a fix or a hotfix.
-- The body, from `${CLAUDE_SKILL_DIR}/templates/pull-request.md`, filled in from `README.md`, `progress.md` and, for a fix, its entry under "Fixes".
+- The body, from `${CLAUDE_SKILL_DIR}/templates/pull-request.md`, filled in from `README.md`, `technical-spec.md`, `tasks.json`, `progress.md` and, for a fix, its entry under "Fixes".
 
 Never merge the pull request: merging is the user's decision.
 
