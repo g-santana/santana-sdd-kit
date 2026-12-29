@@ -1,0 +1,13 @@
+{
+  "name": "stn",
+  "version": "0.1.0",
+  "description": "Language-agnostic Spec-Driven Development workflow: from discussion and specs to tested, reviewed pull requests, following git flow.",
+  "author": {
+    "name": "Gabriel Santana Barroso",
+    "url": "https://github.com/g-santana"
+  },
+  "homepage": "https://github.com/g-santana/santana-sdd-kit",
+  "repository": "https://github.com/g-santana/santana-sdd-kit",
+  "license": "MIT",
+  "keywords": ["sdd", "spec-driven-development", "workflow", "git-flow", "testing", "code-review"]
+}
