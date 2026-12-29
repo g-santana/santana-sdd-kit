@@ -1,0 +1,143 @@
+{
+  "feature": "007-session-refresh",
+  "stats": {
+    "total": 7,
+    "done": 0,
+    "by_layer": {
+      "1": 3,
+      "2": 1,
+      "3": 3
+    }
+  },
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "title": "Add the refresh token entity and its repository",
+      "description": "Create the RefreshToken entity (id, user id, family id, token hash, expiry, revocation time) and a PostgreSQL repository with create, find-by-hash and revoke. Store only the SHA-256 hash of the token (BR-2).",
+      "status": "to do",
+      "layer": 1,
+      "complexity": "medium",
+      "depends_on": [],
+      "files": [
+        "internal/session/refresh_token.go",
+        "internal/session/postgres_repository.go",
+        "internal/session/postgres_repository_test.go",
+        "migrations/0007_create_refresh_tokens.sql"
+      ],
+      "acceptance_criteria": [
+        "AC-1: Tokens are stored as SHA-256 hashes, never in plain text",
+        "AC-2: Revoking a token sets revoked_at, and find-by-hash no longer returns it as active",
+        "GATE: build passes",
+        "GATE: repository tests pass"
+      ],
+      "references": ["US-1", "BR-2", "DD-1"]
+    },
+    {
+      "id": "TASK-002",
+      "title": "Implement refresh token rotation",
+      "description": "Add Service.Refresh: validate the presented token, revoke it and issue a new access and refresh token pair in one transaction. Presenting a revoked token revokes its whole family (EC-1).",
+      "status": "to do",
+      "layer": 1,
+      "complexity": "high",
+      "depends_on": ["TASK-001"],
+      "files": ["internal/session/service.go", "internal/session/service_test.go"],
+      "acceptance_criteria": [
+        "AC-1: A valid refresh token yields a new token pair, and the presented token is revoked",
+        "AC-2: Presenting a revoked token revokes every token of its family",
+        "AC-3: Concurrent refreshes with the same token succeed at most once",
+        "GATE: tests pass with the race detector"
+      ],
+      "references": ["US-1", "AC-1", "AC-2", "BR-1", "EC-1"]
+    },
+    {
+      "id": "TASK-003",
+      "title": "Expose POST /v1/sessions/refresh",
+      "description": "Add the HTTP handler and its route. Answer 200 with the new token pair, 401 for an unknown, expired or revoked token, and 400 for a malformed body, following the contract in technical-spec.md.",
+      "status": "to do",
+      "layer": 1,
+      "complexity": "low",
+      "depends_on": ["TASK-002"],
+      "files": [
+        "internal/http/session_handler.go",
+        "internal/http/session_handler_test.go",
+        "internal/http/routes.go"
+      ],
+      "acceptance_criteria": [
+        "AC-1: Responses follow the contract in technical-spec.md",
+        "GATE: curl -X POST localhost:8080/v1/sessions/refresh answers 200 for a valid token and 401 for a revoked one"
+      ],
+      "references": ["US-1", "AC-1", "AC-3"]
+    },
+    {
+      "id": "TASK-004",
+      "title": "Publish the session.refreshed event to SQS",
+      "description": "Publish an event after each successful rotation through the existing event publisher. Declare the queue in the infrastructure code and validate it against LocalStack.",
+      "status": "to do",
+      "layer": 2,
+      "complexity": "medium",
+      "depends_on": ["TASK-002"],
+      "files": [
+        "internal/session/events.go",
+        "internal/session/events_test.go",
+        "deploy/terraform/sqs.tf"
+      ],
+      "acceptance_criteria": [
+        "AC-1: One event is published per successful rotation, and none when the rotation fails",
+        "GATE: the event reaches the queue on LocalStack",
+        "GATE: CI pipeline passes"
+      ],
+      "references": ["US-2", "AC-4", "DD-3"]
+    },
+    {
+      "id": "TASK-005",
+      "title": "Code review",
+      "description": "Review every change of the feature for code quality, as described by stn:review.",
+      "status": "to do",
+      "layer": 3,
+      "complexity": "medium",
+      "depends_on": [],
+      "files": [],
+      "acceptance_criteria": ["GATE: zero findings (warnings allowed)"],
+      "references": []
+    },
+    {
+      "id": "TASK-006",
+      "title": "Performance review",
+      "description": "Review every change of the feature for performance, as described by stn:review.",
+      "status": "to do",
+      "layer": 3,
+      "complexity": "medium",
+      "depends_on": [],
+      "files": [],
+      "acceptance_criteria": ["GATE: zero findings (warnings allowed)"],
+      "references": []
+    },
+    {
+      "id": "TASK-007",
+      "title": "Security review",
+      "description": "Review every change of the feature for security, as described by stn:review.",
+      "status": "to do",
+      "layer": 3,
+      "complexity": "medium",
+      "depends_on": [],
+      "files": [],
+      "acceptance_criteria": ["GATE: zero findings (warnings allowed)"],
+      "references": []
+    }
+  ],
+  "dependency_graph": {
+    "by_layer": {
+      "1": {
+        "level_0": ["TASK-001"],
+        "level_1": ["TASK-002"],
+        "level_2": ["TASK-003"]
+      },
+      "2": {
+        "level_0": ["TASK-004"]
+      },
+      "3": {
+        "level_0": ["TASK-005", "TASK-006", "TASK-007"]
+      }
+    }
+  }
+}

@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""List the features of a project, give the next feature number and the base of a branch.
+
+usage:
+  stn-feature list             one line per feature document: stage, name, title, path
+  stn-feature next-id          the next feature number, three digits
+  stn-feature base [BRANCH]    the base of a branch, the current one by default: develop or master
+
+Run it anywhere inside the project. The layout is in references/project-layout.md.
+"""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+
+NUMBERED = re.compile(r"([0-9]{3})-[a-z0-9]+(?:-[a-z0-9]+)*")
+# The branch each kind of branch merges into, as references/git-flow.md says.
+BASES = (("feature/", "develop"), ("fix/", "develop"), ("chore/", "develop"), ("release/", "master"), ("hotfix/", "master"))
+FEATURE_BRANCH = re.compile(r"(?:^|/)feature/([0-9]{3})-")
+
+
+def git(root, *args):
+    """The output of a git command, or None when it fails."""
+    try:
+        result = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+    except OSError:
+        return None
+    return result.stdout if result.returncode == 0 else None
+
+
+def project_root():
+    top = git(os.getcwd(), "rev-parse", "--show-toplevel")
+    return top.strip() if top else os.getcwd()
+
+
+def subdirs(path):
+    try:
+        return sorted(name for name in os.listdir(path) if os.path.isdir(os.path.join(path, name)))
+    except OSError:
+        return []
+
+
+def markdown_files(path):
+    try:
+        return sorted(name for name in os.listdir(path) if name.endswith(".md") and os.path.isfile(os.path.join(path, name)))
+    except OSError:
+        return []
+
+
+def front_matter(lines):
+    values = {}
+    if lines and lines[0].strip() == "---":
+        for line in lines[1:]:
+            if line.strip() == "---":
+                break
+            match = re.match(r"([A-Za-z_]+):\s*(.*?)\s*(?:#.*)?$", line)
+            if match:
+                values[match.group(1)] = match.group(2).strip("\"'")
+    return values
+
+
+def describe(path):
+    """The title and status of a Markdown file: front matter first, else its first heading."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return "", ""
+    values = front_matter(lines)
+    title = values.get("title", "")
+    if not title:
+        title = next((line[2:].strip() for line in lines if line.startswith("# ")), "")
+    return title, values.get("status", "")
+
+
+def first_existing(folder, names):
+    for name in names:
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            return path
+    files = markdown_files(folder)
+    return os.path.join(folder, files[0]) if files else None
+
+
+def rows(root):
+    found = []
+
+    def add(stage, name, document):
+        title, status = describe(document) if document else ("", "")
+        if status and stage == "discussed":
+            stage = f"discussed ({status})"
+        found.append((stage, name, title, os.path.relpath(document or "", root) if document else ""))
+
+    raw = os.path.join(root, "docs", "raw")
+    for name in markdown_files(raw):
+        add("discussed", name[:-3], os.path.join(raw, name))
+    refined = os.path.join(root, "docs", "refined")
+    for name in subdirs(refined):
+        add("refined", name, first_existing(os.path.join(refined, name), ["epic.md"]))
+    features = os.path.join(root, "features")
+    wip = os.path.join(features, "wip")
+    for name in subdirs(wip):
+        add("in progress", name, first_existing(os.path.join(wip, name), ["README.md", "functional-spec.md"]))
+    for name in subdirs(features):
+        if name == "wip":
+            continue
+        stage = "finished" if NUMBERED.fullmatch(name) else "documented"
+        add(stage, name, first_existing(os.path.join(features, name), ["README.md", "functional-spec.md"]))
+    return found
+
+
+def cmd_list(root):
+    found = rows(root)
+    if not found:
+        print("no features found")
+        return 0
+    header = ("stage", "name", "title", "path")
+    widths = [max(len(row[i]) for row in [header, *found]) for i in range(3)]
+    for row in [header, *found]:
+        print("  ".join(cell.ljust(widths[i]) for i, cell in enumerate(row[:3])) + "  " + row[3])
+    return 0
+
+
+def cmd_next_id(root):
+    numbers = set()
+    for folder in (os.path.join(root, "features"), os.path.join(root, "features", "wip")):
+        for name in subdirs(folder):
+            match = NUMBERED.fullmatch(name)
+            if match:
+                numbers.add(int(match.group(1)))
+    tree = git(root, "ls-tree", "-d", "--name-only", "origin/develop", "features/", "features/wip/")
+    if tree is None:
+        print("stn-feature: origin/develop not found; features merged on the remote were not checked", file=sys.stderr)
+    else:
+        for line in tree.splitlines():
+            match = NUMBERED.fullmatch(line.rstrip("/").split("/")[-1])
+            if match:
+                numbers.add(int(match.group(1)))
+    refs = git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads/feature/", "refs/remotes/") or ""
+    for ref in refs.splitlines():
+        match = FEATURE_BRANCH.search(ref)
+        if match:
+            numbers.add(int(match.group(1)))
+    following = max(numbers, default=0) + 1
+    if following > 999:
+        print("stn-feature: feature numbers are exhausted (999)", file=sys.stderr)
+        return 1
+    print(f"{following:03d}")
+    return 0
+
+
+def cmd_base(root, branch):
+    if not branch:
+        branch = (git(root, "branch", "--show-current") or "").strip()
+        if not branch:
+            print("stn-feature: no branch is checked out: give the branch name", file=sys.stderr)
+            return 1
+    for prefix, base in BASES:
+        if branch.startswith(prefix):
+            print(base)
+            return 0
+    kinds = ", ".join(prefix + "*" for prefix, _ in BASES)
+    print(f"stn-feature: {branch} is not a git flow branch ({kinds}): ask which branch it merges into", file=sys.stderr)
+    return 1
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="stn-feature", description="List the features of a project.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("list", help="one line per feature document: stage, name, title, path")
+    commands.add_parser("next-id", help="the next feature number, three digits")
+    base = commands.add_parser("base", help="the base of a branch, the current one by default: develop or master")
+    base.add_argument("branch", nargs="?", help="a local branch name, such as feature/004-search")
+    args = parser.parse_args()
+    root = project_root()
+    if args.command == "list":
+        sys.exit(cmd_list(root))
+    if args.command == "next-id":
+        sys.exit(cmd_next_id(root))
+    sys.exit(cmd_base(root, args.branch))
+
+
+if __name__ == "__main__":
+    main()

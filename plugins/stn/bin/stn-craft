@@ -1,0 +1,686 @@
+#!/usr/bin/env python3
+"""Keep the workflow state of stn:craft: one Markdown file per feature, in .stn/state/.
+
+usage:
+  stn-craft start NAME --source PATH            a workflow from a refined feature or a document
+  stn-craft start NAME --description-file FILE  a workflow from a description, which the state keeps
+  stn-craft start NAME --feature                a workflow for a feature already open, on its branch
+  stn-craft done NAME STEP [LAYER] [options]    record a step, once its outcome is in the files
+  stn-craft next NAME                           the last step completed and the next one to run
+  stn-craft note NAME TEXT                      add a line to the log, such as a question for the user
+  stn-craft status                              the workflows, the features in progress on the
+                                                branches, and the branches not merged yet
+
+NAME is the slug of the feature until stn:open gives it an id, and its id from then on: recording the
+open step renames the file. The steps, in order: classify, open, plan, implement 1, test 1, build 1,
+implement 2, test 2, build 2, review, close. Those of a layer run only when tasks.json has tasks in
+it (references/layers-and-gates.md).
+
+Exit status: 0 on success; 1 when a step is refused, or a state is missing or already there, with the
+reason on stderr; 2 on a usage error. Run it anywhere inside the project.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+NAME = re.compile(r"(?:[0-9]{3}-)?[a-z0-9]+(?:-[a-z0-9]+)*")
+ORDER = ("classify", "open", "plan", "implement 1", "test 1", "build 1", "implement 2", "test 2", "build 2", "review", "close")
+LAYERED = ("implement", "test", "build")
+FIELDS = ("feature", "source", "classification", "confidence", "match", "branch", "last_step", "started", "updated")
+DOCUMENTS = ("README.md", "functional-spec.md", "technical-spec.md", "tasks.json", "progress.md")
+PERSPECTIVES = (("Code review", "code"), ("Performance review", "performance"), ("Security review", "security"))
+WIP_REFS = ("refs/heads/feature", "refs/heads/fix", "refs/heads/hotfix",
+            "refs/remotes/origin/feature", "refs/remotes/origin/fix", "refs/remotes/origin/hotfix")
+# The branches of each base, as references/git-flow.md says.
+BASE_REFS = (("develop", ("refs/heads/feature", "refs/heads/fix", "refs/heads/chore",
+                           "refs/remotes/origin/feature", "refs/remotes/origin/fix", "refs/remotes/origin/chore")),
+             ("master", ("refs/heads/release", "refs/heads/hotfix", "refs/remotes/origin/release", "refs/remotes/origin/hotfix")))
+STAMP = "%Y-%m-%dT%H:%M:%SZ"
+
+# The gate entries stn:test and stn:build append to progress.md (skills/plan/templates/progress.md).
+GATE = re.compile(r"^###[ \t]+Layer[ \t]+([12])[ \t]+gate:[ \t]*(tests?|build)\b.*$", re.I | re.M)
+HEADING = re.compile(r"^#{1,3}[ \t]", re.M)
+COMMIT = re.compile(r"^[ \t]*[-*][ \t]+\*\*Commit\*\*:[ \t]*`?([0-9a-f]{7,40})\b", re.I | re.M)
+RESULT = re.compile(r"^[ \t]*[-*][ \t]+\*\*Result\*\*:[ \t]*(.*)$", re.I | re.M)
+PASSED = re.compile(r"[*_`\s]*passed\b", re.I)
+
+
+class Refused(Exception):
+    """What the state or the files do not allow, with the reason."""
+
+
+class Usage(Exception):
+    """A malformed request."""
+
+
+def git(root, *args):
+    """The output of a git command, or None when it fails."""
+    try:
+        result = subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=root, capture_output=True, text=True)
+    except OSError:
+        return None
+    return result.stdout if result.returncode == 0 else None
+
+
+def project_root():
+    top = git(os.getcwd(), "rev-parse", "--show-toplevel")
+    return top.strip() if top else os.getcwd()
+
+
+def current_branch(root):
+    return (git(root, "branch", "--show-current") or "").strip()
+
+
+def head(root):
+    return (git(root, "rev-parse", "--short", "HEAD") or "").strip()
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime(STAMP)
+
+
+def when(stamp, seconds=False):
+    try:
+        moment = datetime.datetime.strptime(stamp, STAMP)
+    except ValueError:
+        return stamp or "an unknown time"
+    return moment.strftime("%Y-%m-%d %H:%M:%S UTC" if seconds else "%Y-%m-%d %H:%M UTC")
+
+
+def few(paths, limit=5):
+    shown = ", ".join(paths[:limit])
+    return shown + (f" and {len(paths) - limit} more" if len(paths) > limit else "")
+
+
+def one_line(text):
+    return " ".join((text or "").split())
+
+
+# Steps
+
+
+def label(step):
+    if step not in ORDER:
+        return "none yet"
+    kind, _, layer = step.partition(" ")
+    return f"{kind}, layer {layer}" if layer else kind
+
+
+def sequence(layers):
+    """The steps of a workflow. Before tasks.json exists, layer 1 is assumed and layer 2 is unknown."""
+    steps = ["classify", "open", "plan"]
+    for layer in (1, 2):
+        if layer in (layers if layers is not None else {1}):
+            steps += [f"{kind} {layer}" for kind in LAYERED]
+    return steps + ["review", "close"]
+
+
+def next_step(last, layers):
+    steps = sequence(layers)
+    if last not in ORDER:
+        return steps[0]
+    position = ORDER.index(last)
+    return next((step for step in steps if ORDER.index(step) > position), None)
+
+
+# Files of a feature, from the working tree or from a branch
+
+
+def on_worktree(root, branch):
+    """Whether the files of a branch are the ones of the working tree."""
+    return not branch or branch == current_branch(root)
+
+
+def read(root, branch, path):
+    if on_worktree(root, branch):
+        try:
+            with open(os.path.join(root, path), encoding="utf-8") as handle:
+                return handle.read()
+        except OSError:
+            return None
+    return git(root, "show", f"{branch}:{path}")
+
+
+def load_tasks(root, feature, branch):
+    if not feature:
+        return None
+    text = read(root, branch, f"features/wip/{feature}/tasks.json")
+    if text is None:
+        return None
+    try:
+        tasks = json.loads(text).get("tasks")
+    except (ValueError, AttributeError):
+        return None
+    return [task for task in tasks if isinstance(task, dict)] if isinstance(tasks, list) else None
+
+
+def layers_of(tasks):
+    return None if tasks is None else {task.get("layer") for task in tasks if task.get("layer") in (1, 2)}
+
+
+def gate_entries(text):
+    """The latest gate entry of each layer and kind in progress.md, leaving out HTML comments."""
+    text = re.sub(r"<!--.*?-->", "", text or "", flags=re.S)
+    entries = {}
+    for match in GATE.finditer(text):
+        following = HEADING.search(text, match.end())
+        body = text[match.end():following.start() if following else len(text)]
+        commit = COMMIT.search(body)
+        result = RESULT.search(body)
+        outcome = result.group(1).strip() if result else ""
+        kind = "build" if match.group(2).lower() == "build" else "tests"
+        entries[(int(match.group(1)), kind)] = {
+            "commit": commit.group(1) if commit else "",
+            "passed": bool(PASSED.match(outcome)),
+            "result": outcome,
+        }
+    return entries
+
+
+def changed_outside(root, commit, feature, branch):
+    """The files changed outside the feature folder since commit, or None when commit is unknown."""
+    if git(root, "cat-file", "-e", f"{commit}^{{commit}}") is None:
+        return None
+    output = git(root, "diff", "--name-only", commit, *([] if on_worktree(root, branch) else [branch]))
+    if output is None:
+        return None
+    prefix = f"features/wip/{feature}/"
+    return [path for path in output.splitlines() if path and not path.startswith(prefix)]
+
+
+# The state file
+
+
+def state_path(root, name):
+    return os.path.join(root, ".stn", "state", f"{name}.md")
+
+
+def parse(text):
+    lines = text.splitlines()
+    fields, body = {}, 0
+    if lines and lines[0].strip() == "---":
+        for index in range(1, len(lines)):
+            if lines[index].strip() == "---":
+                body = index + 1
+                break
+            key, colon, value = lines[index].partition(":")
+            if colon:
+                fields[key.strip()] = value.strip()
+    source, log, index = "", [], body
+    while index < len(lines):
+        if lines[index] == "## Source":
+            start = index + 1
+            while start < len(lines) and not lines[start].startswith("```"):
+                start += 1
+            if start < len(lines):
+                fence = re.match(r"`+", lines[start]).group(0)
+                end = start + 1
+                while end < len(lines) and lines[end] != fence:
+                    end += 1
+                source = "\n".join(lines[start + 1:end])
+                index = end
+        elif lines[index] == "## Log":
+            log = [line[2:] for line in lines[index + 1:] if line.startswith("- ")]
+            break
+        index += 1
+    return fields, source, log
+
+
+class State:
+    def __init__(self, root, name, fields, source="", log=None):
+        self.root, self.name = root, name
+        self.fields = {key: one_line(fields.get(key, "")) for key in FIELDS}
+        self.source, self.log = source, list(log or [])
+
+    @property
+    def path(self):
+        return state_path(self.root, self.name)
+
+    @property
+    def shown(self):
+        return os.path.relpath(self.path, self.root)
+
+    @classmethod
+    def load(cls, root, name):
+        path = state_path(root, name)
+        try:
+            with open(path, encoding="utf-8") as handle:
+                fields, source, log = parse(handle.read())
+        except FileNotFoundError:
+            raise Refused(f"there is no workflow state {os.path.relpath(path, root)}: it never started, "
+                          "or stn:close deleted it when the feature closed") from None
+        return cls(root, name, fields, source, log)
+
+    def tasks(self):
+        return load_tasks(self.root, self.fields["feature"], self.fields["branch"])
+
+    def note(self, text, stamp=None):
+        self.log.append(f"{when(stamp or now(), seconds=True)}: {one_line(text)}")
+
+    def render(self, tasks):
+        fields, layers = self.fields, layers_of(tasks)
+        last = fields["last_step"]
+        following = next_step(last, layers)
+        lines = ["---", *(f"{key}: {fields[key]}" for key in FIELDS), "---", "",
+                 f"# Workflow of {fields['feature'] or self.name}", "",
+                 "The state of `/stn:craft` for this feature. It stays on this machine and is never committed: "
+                 "only `stn-craft` writes it, and stn:close deletes it when the feature closes.", "",
+                 f"- **Last completed step**: {label(last)}" + (f", {when(fields['updated'])}" if last in ORDER else ""),
+                 f"- **Next step**: {label(following) if following else 'none: the workflow is finished'}",
+                 "", "## Steps", ""]
+        done = ORDER.index(last) if last in ORDER else -1
+        for step in sequence(layers):
+            lines.append(f"- [{'x' if ORDER.index(step) <= done else ' '}] {label(step)}")
+            if step == "build 1" and layers is None:
+                lines.append("- [ ] implement, test and build, layer 2, when the plan has layer 2 tasks")
+        longest = max((len(run) for run in re.findall(r"`+", self.source)), default=0)
+        fence = "`" * max(3, longest + 1)
+        lines += ["", "## Source", "", f"{fence}text", self.source, fence, "", "## Log", ""]
+        lines += [f"- {entry}" for entry in self.log]
+        return "\n".join(lines) + "\n"
+
+    def save(self, tasks=None):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        temporary = self.path + ".tmp"
+        with open(temporary, "w", encoding="utf-8") as handle:
+            handle.write(self.render(tasks if tasks is not None else self.tasks()))
+        os.replace(temporary, self.path)
+
+    def calls(self, step, tasks):
+        """The Skill tool calls that run a step."""
+        fields = self.fields
+        kind, _, layer = step.partition(" ")
+        source = fields["source"] if fields["source"] != "description" else f"<the description under Source in {self.shown}>"
+        if kind == "classify":
+            return [f"stn:classify {source}"]
+        if kind == "open":
+            match = fields["match"]
+            if fields["classification"] == "existing" and NAME.fullmatch(match) and os.path.isdir(os.path.join(self.root, "features", match)):
+                return [f"stn:open {source} existing {match}"]
+            return [f"stn:open {source} new"]
+        feature = fields["feature"]
+        if kind == "review" and tasks:
+            left = [short for title, short in PERSPECTIVES
+                    if any(task.get("title") == title and task.get("status") != "completed" for task in tasks)]
+            if 0 < len(left) < len(PERSPECTIVES):
+                return [f"stn:review {feature} {short}" for short in left]
+        return [f"stn:{kind} {feature} {layer}" if layer else f"stn:{kind} {feature}"]
+
+    def summary(self, tasks):
+        fields = self.fields
+        last = fields["last_step"]
+        following = next_step(last, layers_of(tasks))
+        lines = [f"state: {self.shown}"]
+        if fields["feature"]:
+            lines.append(f"feature: {fields['feature']}, on {fields['branch']}")
+        lines.append(f"last: {label(last)}" + (f", {when(fields['updated'])}" if last in ORDER else ""))
+        if following:
+            lines.append(f"next: {label(following)}")
+            lines += [f"run: {call}" for call in self.calls(following, tasks)]
+        return "\n".join(lines)
+
+
+# Checks of the outcome of each step
+
+
+def check_name(name):
+    if not NAME.fullmatch(name or ""):
+        raise Usage(f"{name!r} is neither a feature id nor a slug: lowercase letters and digits separated by hyphens")
+
+
+def check_open(root, feature):
+    """The branch of a feature that stn:open has opened."""
+    if not os.path.isdir(os.path.join(root, "features", "wip", feature)):
+        raise Refused(f"features/wip/{feature}/ does not exist: stn:open has not opened the feature")
+    branch = current_branch(root)
+    if branch != f"feature/{feature}" and not branch.startswith(f"feature/{feature}-"):
+        raise Refused(f"{branch or 'no branch'} is checked out, not the branch of the feature, feature/{feature}")
+    return branch
+
+
+def check_plan(root, feature):
+    folder = f"features/wip/{feature}"
+    missing = [name for name in DOCUMENTS if not os.path.isfile(os.path.join(root, folder, name))]
+    if missing:
+        raise Refused(f"stn:plan has not written {few(missing)} in {folder}/")
+    command = [sys.executable, os.path.join(HERE, "stn-tasks"), "check", f"{folder}/tasks.json",
+               "--spec", f"{folder}/functional-spec.md", "--spec", f"{folder}/technical-spec.md"]
+    result = subprocess.run(command, cwd=root, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise Refused(f"{folder}/tasks.json does not pass stn-tasks check:\n{(result.stdout + result.stderr).strip()}")
+    pending = [line[3:] for line in (git(root, "status", "--porcelain", "--", folder, f"features/{feature}") or "").splitlines()]
+    if pending:
+        raise Refused(f"the feature documents are not committed yet: {few(pending)}")
+    return f"at {head(root)}"
+
+
+def check_implement(tasks, layer):
+    pending = [f"{task.get('id')} ({task.get('status')})" for task in tasks
+               if task.get("layer") == layer and task.get("status") != "completed"]
+    if pending:
+        raise Refused(f"implement, layer {layer} is not done: {few(pending, 8)}")
+
+
+def check_gate(root, feature, branch, layer, kind):
+    entry = gate_entries(read(root, branch, f"features/wip/{feature}/progress.md")).get((layer, kind))
+    gate = f"layer {layer} {kind} gate"
+    if entry is None:
+        raise Refused(f"progress.md has no {gate} entry: stn:{'test' if kind == 'tests' else 'build'} records it")
+    if not entry["passed"]:
+        raise Refused(f"the latest {gate} entry did not pass: {entry['result'] or 'it records no result'}")
+    if not entry["commit"]:
+        raise Refused(f"the latest {gate} entry records no commit")
+    changed = changed_outside(root, entry["commit"], feature, branch)
+    if changed is None:
+        raise Refused(f"the latest {gate} entry records {entry['commit']}, which is not a commit of this repository")
+    if changed:
+        raise Refused(f"the latest {gate} entry, at {entry['commit']}, is stale: {few(changed)} changed since")
+    return entry["commit"]
+
+
+def check_review(root, feature, branch, tasks):
+    pending = [f"{task.get('title')} ({task.get('status')})" for task in tasks
+               if task.get("layer") == 3 and task.get("status") != "completed"]
+    if pending:
+        raise Refused(f"review is not done: {few(pending)}")
+    for layer in sorted(layers_of(tasks)):
+        for kind in ("tests", "build"):
+            check_gate(root, feature, branch, layer, kind)
+
+
+def check_close(root, feature):
+    if os.path.isdir(os.path.join(root, "features", "wip", feature)) or not os.path.isdir(os.path.join(root, "features", feature)):
+        raise Refused(f"features/wip/{feature}/ is not archived in features/{feature}/ yet: stn:close has not finished")
+    pending = [line[3:] for line in (git(root, "status", "--porcelain", "--", "features") or "").splitlines()]
+    if pending:
+        raise Refused(f"the archived feature is not committed yet: {few(pending)}")
+
+
+# Commands
+
+
+def warn_if_tracked(root, path):
+    try:
+        ignored = subprocess.run(["git", "check-ignore", "-q", path], cwd=root, capture_output=True).returncode
+    except OSError:
+        return
+    if ignored == 1:
+        print("stn-craft: warning: .stn/ is not in .gitignore: add the local-only block of "
+              "references/project-layout.md, so that the state is never committed", file=sys.stderr)
+
+
+def cmd_start(root, args):
+    check_name(args.name)
+    path = state_path(root, args.name)
+    if os.path.exists(path):
+        raise Refused(f"{os.path.relpath(path, root)} already exists: resume that workflow (stn-craft next {args.name}), "
+                      "or delete the file to start over")
+    stamp = now()
+    fields = {"started": stamp, "updated": stamp, "last_step": "none"}
+    if args.feature:
+        branch = check_open(root, args.name)
+        fields.update(feature=args.name, source=f"features/wip/{args.name}/", classification="existing",
+                      match=args.name, branch=branch, last_step="open")
+        state = State(root, args.name, fields, fields["source"])
+        state.note(f"started for {args.name}, already open on {branch}: classify and open count as done", stamp)
+    elif args.description_file is not None:
+        try:
+            with open(args.description_file, encoding="utf-8") as handle:
+                text = handle.read().strip()
+        except OSError as error:
+            raise Usage(f"cannot read {args.description_file}: {error.strerror}") from None
+        if not text:
+            raise Usage(f"{args.description_file} is empty: it should hold the description of the feature")
+        fields["source"] = "description"
+        state = State(root, args.name, fields, text)
+        state.note("started from a description", stamp)
+    else:
+        full = os.path.abspath(args.source)
+        shown = os.path.relpath(full, root)
+        if shown.startswith(".."):
+            raise Usage(f"{args.source} is outside the project")
+        if not os.path.exists(full):
+            raise Refused(f"{args.source} does not exist")
+        shown += "/" if os.path.isdir(full) else ""
+        fields["source"] = shown
+        state = State(root, args.name, fields, shown)
+        state.note(f"started from {shown}", stamp)
+    tasks = state.tasks()
+    state.save(tasks)
+    warn_if_tracked(root, path)
+    print(state.summary(tasks))
+    return 0
+
+
+def cmd_done(root, args):
+    check_name(args.name)
+    if args.step in LAYERED and args.layer is None:
+        raise Usage(f"{args.step} needs its layer, 1 or 2")
+    if args.step not in LAYERED and args.layer is not None:
+        raise Usage("only implement, test and build take a layer")
+    step = f"{args.step} {args.layer}" if args.step in LAYERED else args.step
+    state = State.load(root, args.name)
+    fields = state.fields
+    tasks = state.tasks()
+    last = fields["last_step"]
+    if step == last:
+        print(f"{label(step)} is already recorded")
+        print(state.summary(tasks))
+        return 0
+    expected = next_step(last, layers_of(tasks))
+    if step != expected:
+        raise Refused(f"the next step of {args.name} is {label(expected) if expected else 'none'}, not {label(step)}")
+    if args.step not in ("classify", "open") and fields["branch"] and current_branch(root) != fields["branch"]:
+        raise Refused(f"the workflow of {args.name} runs on {fields['branch']}: switch to it first")
+    feature, branch, detail = fields["feature"], fields["branch"], ""
+    if args.step == "classify":
+        if args.classification is None:
+            raise Usage("classify needs --classification new or existing")
+        if args.classification == "ambiguous":
+            raise Refused("an ambiguous classification is the user's to settle: ask the question stn:classify gives, "
+                          "then record new or existing")
+        if args.confidence is not None and not 0 <= args.confidence <= 1:
+            raise Usage("--confidence goes from 0 to 1")
+        match = (args.match or "").strip()
+        if re.fullmatch(r"features/[^/]+/?", match):
+            match = match.rstrip("/").split("/")[-1]
+        fields.update(classification=args.classification, match=one_line(match),
+                      confidence="" if args.confidence is None else f"{args.confidence:.2f}")
+        detail = args.classification + (f", confidence {fields['confidence']}" if fields["confidence"] else "")
+        detail += f", match {fields['match']}" if fields["match"] else ""
+    elif args.step == "open":
+        if not args.feature:
+            raise Usage("open needs --feature, the id stn:open gave the feature")
+        check_name(args.feature)
+        branch = check_open(root, args.feature)
+        if args.feature != state.name and os.path.exists(state_path(root, args.feature)):
+            raise Refused(f".stn/state/{args.feature}.md already exists: another workflow is on this feature")
+        fields.update(feature=args.feature, branch=branch)
+        feature, detail = args.feature, f"{args.feature}, on {branch}"
+    elif args.step == "plan":
+        detail = check_plan(root, feature)
+    elif args.step == "close":
+        check_close(root, feature)
+        os.remove(state.path)
+        print(f"the workflow of {feature} is finished: {state.shown} is deleted")
+        return 0
+    elif tasks is None:
+        raise Refused(f"features/wip/{feature}/tasks.json cannot be read")
+    elif args.step == "implement":
+        check_implement(tasks, args.layer)
+        detail = f"at {head(root)}"
+    elif args.step == "test":
+        detail = "gate at " + check_gate(root, feature, branch, args.layer, "tests")
+    elif args.step == "build":
+        tested = check_gate(root, feature, branch, args.layer, "tests")
+        detail = f"gates at {tested} and {check_gate(root, feature, branch, args.layer, 'build')}"
+    else:
+        check_review(root, feature, branch, tasks)
+        detail = f"at {head(root)}"
+    fields.update(last_step=step, updated=now())
+    state.note(f"{label(step)}" + (f": {detail}" if detail else "") + (f". {one_line(args.note)}" if args.note else ""),
+               fields["updated"])
+    previous = state.path
+    state.name = fields["feature"] or state.name
+    tasks = state.tasks()
+    state.save(tasks)
+    if previous != state.path:
+        os.remove(previous)
+    print(f"recorded {label(step)}")
+    print(state.summary(tasks))
+    return 0
+
+
+def cmd_next(root, args):
+    check_name(args.name)
+    state = State.load(root, args.name)
+    print(state.summary(state.tasks()))
+    return 0
+
+
+def cmd_note(root, args):
+    check_name(args.name)
+    if not args.text.strip():
+        raise Usage("the note is empty")
+    state = State.load(root, args.name)
+    state.note(args.text)
+    state.save()
+    print(f"noted in {state.shown}")
+    return 0
+
+
+def branches(root, patterns, *options):
+    """Local branches, and the branches of origin that have no local branch of the same name."""
+    refs = (git(root, "for-each-ref", "--format=%(refname)", *options, *patterns) or "").split()
+    local = {ref[len("refs/heads/"):] for ref in refs if ref.startswith("refs/heads/")}
+    found = []
+    for ref in refs:
+        if ref.startswith("refs/heads/"):
+            found.append((ref[len("refs/heads/"):], ref, False))
+        elif ref[len("refs/remotes/origin/"):] not in local:
+            found.append(("origin/" + ref[len("refs/remotes/origin/"):], ref, True))
+    return found
+
+
+def wip_features(root):
+    current = current_branch(root)
+    found = []
+    for branch, ref, remote in branches(root, WIP_REFS):
+        if branch == current:
+            folder = os.path.join(root, "features", "wip")
+            names = sorted(name for name in os.listdir(folder) if os.path.isdir(os.path.join(folder, name))) if os.path.isdir(folder) else []
+            note = " (checked out)"
+        else:
+            listing = git(root, "ls-tree", "-d", "--name-only", ref, "features/wip/") or ""
+            names = [line.split("/")[-1] for line in listing.splitlines() if line.startswith("features/wip/")]
+            note = " (only on origin)" if remote else ""
+        found += [(name, branch, note) for name in names]
+    return found
+
+
+def task_counts(tasks):
+    if tasks is None:
+        return "not planned yet: no tasks.json"
+    layers = []
+    for layer in (1, 2, 3):
+        members = [task for task in tasks if task.get("layer") == layer]
+        if members:
+            completed = sum(task.get("status") == "completed" for task in members)
+            layers.append(f"layer {layer}: {completed} of {len(members)}")
+    completed = sum(task.get("status") == "completed" for task in tasks)
+    return f"{completed} of {len(tasks)} tasks completed ({', '.join(layers)})"
+
+
+def gate_results(root, feature, branch):
+    entries = gate_entries(read(root, branch, f"features/wip/{feature}/progress.md"))
+    results = []
+    for layer, kind in sorted(entries, key=lambda key: (key[0], key[1] != "tests")):
+        entry = entries[(layer, kind)]
+        text = f"layer {layer} {kind} {'passed' if entry['passed'] else 'did not pass'}"
+        if entry["commit"]:
+            changed = changed_outside(root, entry["commit"], feature, branch)
+            text += f" at {entry['commit']}" + (" (unknown commit)" if changed is None else " (stale)" if changed else "")
+        results.append(text)
+    return "; ".join(results) or "none run yet"
+
+
+def cmd_status(root, args):
+    lines = []
+    folder = os.path.join(root, ".stn", "state")
+    names = sorted(name[:-3] for name in os.listdir(folder) if name.endswith(".md")) if os.path.isdir(folder) else []
+    workflows = {}
+    lines.append("Workflows, in .stn/state/:" + ("" if names else " none"))
+    for name in names:
+        try:
+            state = State.load(root, name)
+        except Refused:
+            continue
+        fields = state.fields
+        following = next_step(fields["last_step"], layers_of(state.tasks()))
+        where = f"{fields['feature']}, on {fields['branch']}" if fields["feature"] else f"not opened yet, from {fields['source']}"
+        lines.append(f"- {name}: {where}; last step {label(fields['last_step'])}, {when(fields['updated'])}; "
+                     f"next {label(following) if following else 'none'}")
+        if fields["feature"]:
+            workflows[fields["feature"]] = name
+    features = wip_features(root)
+    lines += ["", "Features in progress, in features/wip/ on the branches:" + ("" if features else " none")]
+    for feature, branch, note in features:
+        lines.append(f"- {feature}, on {branch}{note}: {task_counts(load_tasks(root, feature, branch))}")
+        lines.append(f"  gates: {gate_results(root, feature, branch)}")
+        lines.append(f"  workflow: {'.stn/state/' + workflows[feature] + '.md' if feature in workflows else 'no stn:craft state'}")
+    open_branches = {branch for _, branch, _ in features}
+    waiting = []
+    for name, patterns in BASE_REFS:
+        base = next((ref for ref in (f"origin/{name}", name) if git(root, "rev-parse", "--verify", "-q", ref) is not None), None)
+        if base:
+            waiting += [f"- {branch}, into {name}" for branch, _, _ in branches(root, patterns, "--no-merged", base)
+                        if branch not in open_branches]
+    lines += ["", "Branches not merged into their base, besides those of the features in progress:" + ("" if waiting else " none")]
+    print("\n".join(lines + waiting))
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="stn-craft", description="Keep the workflow state of stn:craft.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    start = commands.add_parser("start", help="start the state of a workflow")
+    start.add_argument("name", help="the slug of the feature, or its id when it is already open")
+    origin = start.add_mutually_exclusive_group(required=True)
+    origin.add_argument("--source", help="a refined feature folder or a document")
+    origin.add_argument("--description-file", help="a file with the description of the feature, as the user gave it")
+    origin.add_argument("--feature", action="store_true", help="the feature is already open, on its checked-out branch")
+    done = commands.add_parser("done", help="record a step, once its outcome is in the files")
+    done.add_argument("name", help="the name of the state: the slug, or the feature id once it is open")
+    done.add_argument("step", choices=["classify", "open", "plan", "implement", "test", "build", "review", "close"])
+    done.add_argument("layer", nargs="?", type=int, choices=[1, 2], help="the layer of implement, test and build")
+    done.add_argument("--classification", choices=["new", "existing", "ambiguous"], help="classify: what it decided")
+    done.add_argument("--confidence", type=float, help="classify: its confidence, from 0 to 1")
+    done.add_argument("--match", help="classify: the feature id it matched, or the code it found")
+    done.add_argument("--feature", help="open: the id of the feature it opened")
+    done.add_argument("--note", help="one line about the outcome, for the log")
+    following = commands.add_parser("next", help="the last step completed and the next one to run")
+    following.add_argument("name")
+    note = commands.add_parser("note", help="add a line to the log, such as a question for the user")
+    note.add_argument("name")
+    note.add_argument("text")
+    commands.add_parser("status", help="the workflows, the features in progress and the branches not merged yet")
+    args = parser.parse_args()
+    handlers = {"start": cmd_start, "done": cmd_done, "next": cmd_next, "note": cmd_note, "status": cmd_status}
+    try:
+        sys.exit(handlers[args.command](project_root(), args))
+    except Usage as error:
+        print(f"stn-craft: {error}", file=sys.stderr)
+        sys.exit(2)
+    except Refused as error:
+        print(f"stn-craft: {error}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "santana-sdd-kit",
+  "description": "Spec-Driven Development (SDD) for Claude Code: a language-agnostic workflow from idea to reviewed pull request, plus language packs.",
+  "owner": {
+    "name": "Gabriel Santana Barroso",
+    "url": "https://github.com/g-santana"
+  },
+  "plugins": [
+    {
+      "name": "stn",
+      "source": "./plugins/stn",
+      "description": "Core SDD workflow: discuss, specify, plan, implement, test, build, review and close features, with git flow, quality gates and resumable state. Language-agnostic: stack-specific work goes to language packs and project-local skills.",
+      "category": "development",
+      "tags": ["sdd", "spec-driven-development", "workflow", "git-flow", "testing", "code-review"]
+    },
+    {
+      "name": "stn-go",
+      "source": "./plugins/stn-go",
+      "description": "Go language pack for stn: conventions, tests with race detection and coverage, build and lint checks, local smoke tests, and code, performance and security review for Go 1.26+ services on net/http, Gin or Fiber.",
+      "category": "development",
+      "tags": ["sdd", "go", "golang", "gin", "fiber"]
+    },
+    {
+      "name": "stn-python",
+      "source": "./plugins/stn-python",
+      "description": "Python language pack for stn: conventions, pytest runs with coverage and concurrency stress, lock, lint and type checks, local smoke tests, and code, performance and security review for Python 3 services with pipenv, FastAPI, Flask, Django or Gunicorn.",
+      "category": "development",
+      "tags": ["sdd", "python", "pipenv", "fastapi", "flask", "django"]
+    },
+    {
+      "name": "stn-jvm",
+      "source": "./plugins/stn-jvm",
+      "description": "JVM language pack for stn: conventions, Gradle and Maven test runs with coverage and concurrency stress, compile, format and static checks, local smoke tests, and code, performance and security review for Java and Kotlin services with Spring Boot, Quarkus or Ktor.",
+      "category": "development",
+      "tags": ["sdd", "java", "kotlin", "gradle", "maven", "spring-boot", "quarkus", "ktor"]
+    },
+    {
+      "name": "stn-ts",
+      "source": "./plugins/stn-ts",
+      "description": "TypeScript language pack for stn: conventions, Vitest, Jest and node --test runs with coverage and concurrency stress, type, lint and format checks, local smoke tests, and code, performance and security review for TypeScript and JavaScript components on Node.js with Express, NestJS, React, Vue or Svelte.",
+      "category": "development",
+      "tags": ["sdd", "typescript", "javascript", "nodejs", "express", "nestjs", "react", "vue", "svelte"]
+    }
+  ]
+}

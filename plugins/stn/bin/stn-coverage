@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+"""Measure the coverage of a component and of the files a branch changed.
+
+usage:
+  stn-coverage REPORT ... [--root DIR] [--changed FILE ... | --changed -]
+               [--exclude GLOB ...] [--no-code FILE ...] [--threshold PERCENT] [--list]
+
+REPORT is a coverage report of the component: a Go coverage profile, LCOV, Cobertura
+XML (coverage.py and others) or JaCoCo XML (also written by Kover). The format is
+detected from the content. Several reports are merged: a line, or a Go block of
+statements, is covered when any report covers it.
+
+  --root       the component directory, which report paths are resolved against
+               (default: the current directory)
+  --changed    the changed source files, relative to the current directory as git
+               prints them, or - to read them from standard input, one per line;
+               files outside the component are ignored
+  --exclude    a glob of the files to leave out, relative to --root (repeatable):
+               * matches within a directory, ** across directories, and a glob
+               without / matches the file name in any directory
+  --no-code    a changed file without executable code, such as one that only
+               declares types or constants, which the reports may omit (repeatable)
+  --threshold  the minimum coverage of both measures, in percent (default: 90)
+  --list       also list every file of the component, least covered first
+
+The whole component counts every file of the reports, less the exclusions. The
+changed files count as one set. Go profiles count statements; the other formats
+count lines.
+
+Exit status: 0 when both measures reach the threshold, 1 when one does not or a
+changed file has no coverage data, 2 when a report cannot be read or the command
+line is wrong. The policy is in references/layers-and-gates.md.
+"""
+
+import argparse
+import os
+import re
+import sys
+import xml.etree.ElementTree as ElementTree
+from fractions import Fraction
+
+GO_BLOCK = re.compile(r"(.+):([0-9]+)\.([0-9]+),([0-9]+)\.([0-9]+) ([0-9]+) ([0-9]+)")
+GO_MODULE = re.compile(r"^module\s+(\S+)", re.MULTILINE)
+JVM_EXTENSIONS = (".java", ".kt", ".groovy", ".scala")
+JVM_PACKAGE = re.compile(r"^\s*package\s+([A-Za-z_][\w.]*)", re.MULTILINE)
+JVM_TEST_DIRS = ("/src/test/", "/src/testFixtures/", "/src/it/", "/src/integrationTest/")
+SKIPPED_DIRS = {".git", ".gradle", ".idea", "build", "target", "out", "node_modules", "vendor"}
+
+
+class ReportError(Exception):
+    pass
+
+
+class Coverage:
+    """Units of code per file: a line, or a Go block, with its weight and whether it ran."""
+
+    def __init__(self):
+        self.files = {}
+
+    def touch(self, path):
+        self.files.setdefault(path, {})
+
+    def add(self, path, unit, weight, covered):
+        units = self.files.setdefault(path, {})
+        known = units.get(unit)
+        if known is None:
+            units[unit] = [weight, covered]
+        else:
+            known[0] = max(known[0], weight)
+            known[1] = known[1] or covered
+
+    def count(self, path):
+        units = self.files.get(path, {}).values()
+        return sum(weight for weight, covered in units if covered), sum(weight for weight, _ in units)
+
+
+def posix(path):
+    return path.replace(os.sep, "/")
+
+
+def relative(path, root):
+    """The path relative to root, or None when it is outside root."""
+    rel = posix(os.path.relpath(os.path.realpath(path), os.path.realpath(root)))
+    return None if rel == ".." or rel.startswith("../") else rel
+
+
+def resolve(path, root, bases=()):
+    """A report path, absolute or relative to root or to one of bases, made relative to root."""
+    if os.path.isabs(path):
+        return relative(path, root)
+    candidates = [os.path.join(base, path) for base in bases] + [os.path.join(root, path), path]
+    for candidate in candidates:
+        if os.path.exists(candidate):
+            return relative(candidate, root)
+    return relative(candidates[0], root)
+
+
+def go_module(root):
+    try:
+        with open(os.path.join(root, "go.mod"), encoding="utf-8") as handle:
+            match = GO_MODULE.search(handle.read())
+    except OSError:
+        raise ReportError(f"no go.mod in {root}: pass the module directory as --root")
+    if not match:
+        raise ReportError(f"no module line in {os.path.join(root, 'go.mod')}")
+    return match.group(1).strip('"')
+
+
+def parse_go(text, root, coverage, outside):
+    module = go_module(root)
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip() or line.startswith("mode:"):
+            continue
+        match = GO_BLOCK.fullmatch(line.strip())
+        if not match:
+            raise ReportError(f"line {number} is not a Go coverage block: {line[:80]}")
+        name, start_line, start_col, end_line, end_col, statements, hits = match.groups()
+        if name.startswith(module + "/"):
+            path = name[len(module) + 1:]
+        elif os.path.isabs(name):
+            path = relative(name, root)
+        else:
+            path = None
+        if path is None:
+            outside.add(name)
+            continue
+        block = (int(start_line), int(start_col), int(end_line), int(end_col))
+        coverage.add(path, block, int(statements), int(hits) > 0)
+
+
+def parse_lcov(text, root, coverage, outside):
+    current = None
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("SF:"):
+            current = resolve(line[3:], root)
+            if current is None:
+                outside.add(line[3:])
+            else:
+                coverage.touch(current)
+        elif line.startswith("DA:") and current is not None:
+            fields = line[3:].split(",")
+            try:
+                coverage.add(current, int(fields[0]), 1, float(fields[1]) > 0)
+            except (IndexError, ValueError):
+                raise ReportError(f"malformed LCOV line: {line[:80]}")
+        elif line == "end_of_record":
+            current = None
+
+
+def parse_cobertura(tree, root, coverage, outside):
+    sources = [source.text.strip() for source in tree.iter("source") if source.text and source.text.strip()]
+    for element in tree.iter("class"):
+        name = element.get("filename")
+        if not name:
+            continue
+        path = resolve(name, root, sources)
+        if path is None:
+            outside.add(name)
+            continue
+        coverage.touch(path)
+        for line in element.iter("line"):
+            coverage.add(path, int(line.get("number")), 1, int(float(line.get("hits", "0"))) > 0)
+
+
+def jvm_index(root):
+    """Map package/File.ext to the source files under root that declare it."""
+    index = {}
+    for folder, subfolders, names in os.walk(root):
+        subfolders[:] = [name for name in subfolders if name not in SKIPPED_DIRS and not name.startswith(".")]
+        for name in names:
+            if not name.endswith(JVM_EXTENSIONS):
+                continue
+            path = os.path.join(folder, name)
+            try:
+                with open(path, encoding="utf-8", errors="replace") as handle:
+                    match = JVM_PACKAGE.search(handle.read(8192))
+            except OSError:
+                continue
+            key = (match.group(1).replace(".", "/") + "/" if match else "") + name
+            index.setdefault(key, []).append(relative(path, root))
+    return index
+
+
+def jvm_path(key, index):
+    paths = index.get(key, [])
+    if len(paths) > 1:
+        paths = [path for path in paths if not any(part in "/" + path for part in JVM_TEST_DIRS)]
+    return paths[0] if len(paths) == 1 else key
+
+
+def parse_jacoco(tree, root, coverage, outside):
+    index = jvm_index(root)
+    for package in tree.iter("package"):
+        prefix = package.get("name", "")
+        for source in package.findall("sourcefile"):
+            key = f"{prefix}/{source.get('name')}" if prefix else source.get("name")
+            path = jvm_path(key, index)
+            coverage.touch(path)
+            for line in source.findall("line"):
+                missed, covered = int(line.get("mi", "0")), int(line.get("ci", "0"))
+                if missed + covered > 0:
+                    coverage.add(path, int(line.get("nr")), 1, covered > 0)
+
+
+def read_report(path, root, coverage, outside):
+    """Merge one report into coverage and return its format."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+    except OSError as error:
+        raise ReportError(f"cannot read {path}: {error.strerror}")
+    start = text.lstrip()
+    try:
+        if start.startswith("mode:"):
+            parse_go(start, root, coverage, outside)
+            return "go"
+        if start.startswith("<"):
+            try:
+                tree = ElementTree.fromstring(text)
+            except ElementTree.ParseError as error:
+                raise ReportError(f"{path} is not valid XML: {error}")
+            if tree.tag == "coverage":
+                parse_cobertura(tree, root, coverage, outside)
+                return "cobertura"
+            if tree.tag == "report":
+                parse_jacoco(tree, root, coverage, outside)
+                return "jacoco"
+            raise ReportError(f"{path}: unknown XML report <{tree.tag}>")
+        if re.search(r"^SF:", text, re.MULTILINE):
+            parse_lcov(text, root, coverage, outside)
+            return "lcov"
+    except (TypeError, ValueError) as error:
+        raise ReportError(f"{path} is malformed: {error}")
+    raise ReportError(f"{path}: not a Go profile, LCOV, Cobertura or JaCoCo report")
+
+
+def glob_regex(pattern):
+    """A regular expression for a glob: * and ? within a directory, ** across directories."""
+    pattern = posix(pattern)
+    if pattern.startswith("./"):
+        pattern = pattern[2:]
+    if pattern.endswith("/"):
+        pattern += "**"
+    if "/" not in pattern:
+        pattern = "**/" + pattern
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        elif pattern[i] == "[" and "]" in pattern[i + 2:]:
+            end = pattern.index("]", i + 2)
+            body = pattern[i + 1:end]
+            out.append("[" + ("^" + body[1:] if body.startswith("!") else body).replace("\\", "\\\\") + "]")
+            i = end + 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("".join(out) + r"\Z")
+
+
+def percent(covered, total):
+    tenths = covered * 1000 // total
+    return f"{tenths // 10}.{tenths % 10}%"
+
+
+def measure(label, covered, total, threshold, unit):
+    """The line of one measure and whether it passed."""
+    if total == 0:
+        return f"{label}: no executable code", None
+    passed = covered * 100 >= threshold * total
+    verdict = "passed" if passed else f"below {threshold}%"
+    return f"{label}: {percent(covered, total)} ({covered} of {total} {unit}): {verdict}", passed
+
+
+def read_paths(values):
+    paths = []
+    for value in values:
+        if value == "-":
+            paths.extend(line.strip() for line in sys.stdin if line.strip())
+        else:
+            paths.append(value)
+    return paths
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="stn-coverage", description="Measure the coverage of a component and of the files a branch changed."
+    )
+    parser.add_argument("reports", nargs="+", metavar="REPORT")
+    parser.add_argument("--root", default=".")
+    parser.add_argument("--changed", nargs="+", action="extend", default=[], metavar="FILE")
+    parser.add_argument("--exclude", action="append", default=[], metavar="GLOB")
+    parser.add_argument("--no-code", nargs="+", action="extend", default=[], metavar="FILE")
+    parser.add_argument("--threshold", type=Fraction, default=Fraction(90), metavar="PERCENT")
+    parser.add_argument("--list", action="store_true")
+    args = parser.parse_args()
+    threshold = args.threshold
+    threshold_text = str(float(threshold)).removesuffix(".0")
+
+    coverage, outside, formats = Coverage(), set(), []
+    try:
+        for report in args.reports:
+            formats.append(read_report(report, args.root, coverage, outside))
+    except ReportError as error:
+        print(f"error: {error}")
+        return 2
+    if "go" in formats and len(set(formats)) > 1:
+        print("error: a Go profile counts statements and cannot be merged with line reports")
+        return 2
+    unit = "statements" if formats[0] == "go" else "lines"
+
+    patterns = [(glob, glob_regex(glob)) for glob in args.exclude]
+
+    def exclusion(path):
+        return next((glob for glob, regex in patterns if regex.match(path)), None)
+
+    excluded = {path: exclusion(path) for path in coverage.files if exclusion(path)}
+    component = [path for path in coverage.files if path not in excluded]
+    no_code = {relative(path, args.root) for path in read_paths(args.no_code)}
+
+    changed, missing, ignored = [], [], []
+    for path in dict.fromkeys(read_paths(args.changed)):
+        rel = relative(path, args.root)
+        if rel is None:
+            ignored.append(path)
+        elif exclusion(rel):
+            excluded.setdefault(rel, exclusion(rel))
+        elif rel in coverage.files or rel in no_code:
+            changed.append(rel)
+        else:
+            missing.append(rel)
+
+    print(f"{len(formats)} report{'s' if len(formats) > 1 else ''} ({', '.join(sorted(set(formats)))}), "
+          f"threshold {threshold_text}%")
+    counts = {path: coverage.count(path) for path in coverage.files}
+    line, whole = measure(
+        "whole component",
+        sum(counts[path][0] for path in component),
+        sum(counts[path][1] for path in component),
+        threshold, unit,
+    )
+    print(line)
+    if whole is None:
+        print("  the reports measure no code: check that the tests ran with coverage of this component")
+        whole = False
+    line, changed_passed = measure(
+        f"changed files ({len(changed)})",
+        sum(counts.get(path, (0, 0))[0] for path in changed),
+        sum(counts.get(path, (0, 0))[1] for path in changed),
+        threshold, unit,
+    )
+    print(line if changed or missing else "changed files: none in the component")
+    for path in sorted(changed, key=lambda p: (counts.get(p, (0, 0))[1] == 0, p)):
+        covered, total = counts.get(path, (0, 0))
+        if total == 0:
+            print(f"  {'no code':>8}  {'':<11}  {path}")
+        else:
+            print(f"  {percent(covered, total):>8}  {f'{covered}/{total}':<11}  {path}")
+    if missing:
+        print("missing from the reports: " + ", ".join(sorted(missing)))
+        print("  a changed file without coverage data fails the check: make the coverage tool measure it,")
+        print("  or pass it with --no-code when it has no executable code")
+    if excluded:
+        print("excluded: " + ", ".join(f"{path} ({glob})" for path, glob in sorted(excluded.items())))
+    if ignored:
+        print("outside the component, ignored: " + ", ".join(sorted(ignored)))
+    if outside:
+        print(f"report entries outside the component, ignored: {len(outside)}")
+    if args.list:
+        print("files of the component, least covered first:")
+        ranked = sorted(
+            (path for path in component if counts[path][1]),
+            key=lambda p: (Fraction(counts[p][0], counts[p][1]), p),
+        )
+        for path in ranked:
+            covered, total = counts[path]
+            print(f"  {percent(covered, total):>8}  {f'{covered}/{total}':<11}  {path}")
+    passed = whole and changed_passed is not False and not missing
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
